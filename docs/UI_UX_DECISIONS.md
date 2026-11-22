@@ -39,7 +39,7 @@ Durable screen layouts, flows and interaction decisions. Visual rules live in [D
 
 ## Session editor (sheet or pane)
 
-Work item picker, type, start and end (`datetime-local`), computed duration, note (large text area), place (picker, "Remove coordinates"), then Split, Merge with adjacent, Delete. Changes save on blur with a brief "Saved" confirmation. Warnings (overlap, long duration) appear inline as caution banners.
+Work item picker, type, start and end (`datetime-local`), computed duration, note (large text area), place (picker, "Remove coordinates"), then Split, Merge with adjacent, Delete. Start and end show and accept this device's time zone, like Home. Changes save on blur with a brief "Saved" confirmation; leaving a field unchanged saves nothing, and editing times keeps the zones the session was captured in. Warnings (overlap, long duration) appear inline as caution banners.
 
 ## Items, Reports, Settings
 
@@ -111,6 +111,7 @@ Decided 2026-11-13.
 
 One line per behaviour change, newest first: `YYYY-MM-DD task-id: what changed and why`.
 
+- 2026-11-22 fix-editor-zone: The session editor shows and reads times in the device's zone and saves a time only when it changed. Owner report: opening and closing a session moved it an hour each time, because the fields were filled before the reporting zone loaded and closing re-saved them in that zone.
 - 2026-11-15 5.5: Home shows the day of the device in hand (ribbon, totals, heading and times in its zone), with a quiet note when Statistics and History use another zone; History's times follow the reporting zone and its banner offers "Use {device zone}". Owner report: one of two devices in different zones showed a wrong timeline.
 - 2026-11-15 5.4: Tapping the running session's name opens a Current session sheet that renames this session only (reassigning it to another or a new work item, with Undo) and still offers Switch; rows and the Switch button keep switching instantly. Owner request.
 - 2026-11-15 5.3: Items gains a Projects screen and project pages (create, rename in a sheet, archive, unarchive, delete when unused, move items). Owner request: projects were hard to manage.

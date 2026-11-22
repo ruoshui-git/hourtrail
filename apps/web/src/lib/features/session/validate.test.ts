@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { validateSessionTimes, sessionWarnings } from './validate';
+import { toLocalDateTime } from '@hourtrail/core';
+import { sessionTimePatch, validateSessionTimes, sessionWarnings } from './validate';
 
 describe('session editor validation', () => {
 	it('blocks reversed and nonexistent local ranges', () => {
@@ -44,5 +45,57 @@ describe('session editor validation', () => {
 			'This session is longer than 16 hours.',
 			'This session starts in the future.',
 		]);
+	});
+});
+
+describe('session editor time patch', () => {
+	const zone = 'America/Halifax';
+	const start = Date.parse('2026-11-12T14:00:37Z');
+	const end = Date.parse('2026-11-12T16:00:00Z');
+	const fill = (instant: number) => toLocalDateTime(instant, zone);
+
+	it('round-trips filled values to the same minutes, including on a DST day', () => {
+		for (const [a, b] of [
+			[start, end],
+			[Date.parse('2026-11-01T04:30:00Z'), Date.parse('2026-11-01T06:30:00Z')],
+			[Date.parse('2026-03-08T05:00:00Z'), Date.parse('2026-03-08T07:00:00Z')],
+		] as const) {
+			const check = validateSessionTimes(fill(a), fill(b), zone);
+			expect(check).toMatchObject({
+				ok: true,
+				start: Math.floor(a / 60_000) * 60_000,
+				end: Math.floor(b / 60_000) * 60_000,
+			});
+		}
+	});
+
+	it('writes nothing when the fields are untouched, even with seconds in start_at', () => {
+		const check = validateSessionTimes(fill(start), fill(end), zone);
+		if (!check.ok) throw new Error('expected valid times');
+		expect(
+			sessionTimePatch({ start_at: start, end_at: end }, fill(start), fill(end), check, zone),
+		).toEqual({});
+		const running = validateSessionTimes(fill(start), '', zone);
+		if (!running.ok) throw new Error('expected valid times');
+		expect(
+			sessionTimePatch({ start_at: start, end_at: null }, fill(start), '', running, zone),
+		).toEqual({});
+	});
+
+	it('writes only the changed field and keeps capture zones', () => {
+		const startValue = '2026-11-12T10:15';
+		const check = validateSessionTimes(startValue, fill(end), zone);
+		if (!check.ok) throw new Error('expected valid times');
+		expect(
+			sessionTimePatch({ start_at: start, end_at: end }, startValue, fill(end), check, zone),
+		).toEqual({ start_at: Date.parse('2026-11-12T14:15:00Z') });
+	});
+
+	it('records the device zone when a running session gains an end', () => {
+		const check = validateSessionTimes(fill(start), fill(end), zone);
+		if (!check.ok) throw new Error('expected valid times');
+		expect(
+			sessionTimePatch({ start_at: start, end_at: null }, fill(start), fill(end), check, zone),
+		).toEqual({ end_at: end, end_tz: zone });
 	});
 });

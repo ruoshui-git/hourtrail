@@ -1,4 +1,4 @@
-import { findOverlaps, parseLocalDateTime } from '@hourtrail/core';
+import { findOverlaps, parseLocalDateTime, toLocalDateTime } from '@hourtrail/core';
 import type { RecordOf } from '@hourtrail/core';
 
 export type TimeValidation =
@@ -50,6 +50,31 @@ export function validateSessionTimes(
 		ambiguousStart: start.ambiguous,
 		ambiguousEnd: end.ambiguous,
 	};
+}
+
+export type SessionTimePatch = Partial<{ start_at: number; end_at: number | null; end_tz: string }>;
+
+/**
+ * The time fields to write after editing Start/End. A field counts as changed only when its
+ * minute-precision text differs from the stored instant shown in the same zone, so blurring an
+ * untouched field (which may hold seconds from a live Start) writes nothing. Capture zones stay
+ * as they were, except a running session that gains an end records the device zone.
+ */
+export function sessionTimePatch(
+	session: Pick<RecordOf<'session'>, 'start_at' | 'end_at'>,
+	startValue: string,
+	endValue: string,
+	check: Extract<TimeValidation, { ok: true }>,
+	zone: string,
+): SessionTimePatch {
+	const patch: SessionTimePatch = {};
+	if (startValue !== toLocalDateTime(session.start_at, zone)) patch.start_at = check.start;
+	const storedEnd = session.end_at === null ? '' : toLocalDateTime(session.end_at, zone);
+	if (endValue !== storedEnd) {
+		patch.end_at = check.end;
+		if (session.end_at === null && check.end !== null) patch.end_tz = zone;
+	}
+	return patch;
 }
 
 export function sessionWarnings(

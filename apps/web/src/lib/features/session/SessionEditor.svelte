@@ -20,7 +20,7 @@
 	import Banner from '$lib/components/Banner.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { showToast } from '$lib/components/toasts.svelte';
-	import { sessionWarnings, validateSessionTimes } from './validate';
+	import { sessionTimePatch, sessionWarnings, validateSessionTimes } from './validate';
 	import { placeLabel } from '@hourtrail/core';
 	import { deleteSessionCoordinates } from '$lib/features/location/capture';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -33,16 +33,12 @@
 	const types = live(() => db.activity_type.toArray(), []);
 	const places = live(() => db.place.toArray(), []);
 	const fixes = live(() => db.local_fix.toArray(), []);
-	const setting = live(() => db.setting.get('reporting_tz'), undefined);
 	const durationSetting = live(() => db.setting.get('duration_format'), undefined);
 	const durationFormat = $derived(
 		readSetting('duration_format', durationSetting.current?.value) ?? 'hm',
 	);
 	const durationLabel = (minutes: number) => formatMinutes(minutes, durationFormat);
-	const zone = $derived(
-		readSetting('reporting_tz', setting.current?.value) ??
-			Intl.DateTimeFormat().resolvedOptions().timeZone,
-	);
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const session = $derived(
 		sessionId ? sessions.current.find((s) => s.id === sessionId) : undefined,
 	);
@@ -206,12 +202,8 @@
 		if (field === 'note') changes = { note };
 		if (field === 'start' || field === 'end') {
 			if (!timeCheck?.ok) return;
-			changes = {
-				start_at: timeCheck.start,
-				end_at: timeCheck.end,
-				start_tz: zone,
-				end_tz: timeCheck.end === null ? null : zone,
-			};
+			changes = sessionTimePatch(session, startValue, endValue, timeCheck, zone);
+			if (Object.keys(changes).length === 0) return;
 		}
 		try {
 			await repo.update('session', session.id, changes);
