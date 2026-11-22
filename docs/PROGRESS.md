@@ -101,6 +101,8 @@ Milestone 5 status (2026-11-15): all six tasks landed; full E2E passed at land; 
 
 Notes: the full E2E suite flaked under load from parallel runs (WebKit timeouts in specs the tasks did not touch); every failure passed on isolated reruns. On phones a toast sits over the bottom of an open sheet (seen in the 5.4 test); worth a design look.
 
+Fix fix-editor-zone (2026-11-22): owner report that opening and closing a session moved it an hour each time. The editor filled its fields before reporting_tz loaded, then re-saved them in that zone on blur. Owner decision: the editor uses the device zone and saves only changed times. New e2e/editor-zone.spec.ts (Chromium and WebKit iPhone) fails on the old editor and passes now; full E2E 178 passed. Codex Luna made the editor change; the orchestrator added the change check, tests and docs after Luna stopped short. Production deployed from d18d853 (no migrations). Sessions already moved by the bug keep their current times.
+
 ## Verification
 
 Commands (define them in the root `package.json`): `pnpm check` (format, lint, types, unit tests), `pnpm build`, `pnpm e2e` (Playwright, Chromium and WebKit iPhone profile, against `wrangler dev` with a fresh local D1), `pnpm shots` (fixed screenshot set: every route at 390×844 and 1280×800, light and dark, with Chinese seed data). CI runs `check`, `build` and `e2e` on every push and deploys `main` to staging.
