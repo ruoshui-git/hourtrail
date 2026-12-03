@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
 	import { Plus, Archive, Pencil } from '@lucide/svelte';
-	import { WORK_TYPE_ID } from '@hourtrail/core';
+	import { orderPinned, WORK_TYPE_ID } from '@hourtrail/core';
 	import { db, repo } from '$lib/db/app';
 	import { live } from '$lib/live.svelte';
 	import {
@@ -20,6 +19,8 @@
 	} from '$lib/components';
 	import { showToast } from '$lib/components/toasts.svelte';
 	import { validateProjectName } from '$lib/features/projects/domain';
+	import { changePin } from '$lib/features/pins/toast';
+	import { pinRowFocus } from '$lib/features/pins/focus.svelte';
 	import type { RecordOf } from '@hourtrail/core';
 	let search = $state('');
 	let adding = $state(false);
@@ -41,7 +42,6 @@
 		sessions: [] as RecordOf<'session'>[],
 	};
 	async function loadData() {
-		await repo.ensureSeeded();
 		const [items, projects, types, sessions] = await Promise.all([
 			db.work_item.toArray(),
 			db.project.toArray(),
@@ -49,7 +49,7 @@
 			db.session.toArray(),
 		]);
 		return {
-			items: items.filter((x) => !x.deleted_at),
+			items: items.filter((x) => x.deleted_at === null),
 			projects: projects.filter((x) => !x.deleted_at),
 			types: types.filter((x) => !x.deleted_at && !x.archived_at),
 			sessions: sessions.filter((x) => !x.deleted_at),
@@ -58,24 +58,17 @@
 	const data = live(loadData, initial);
 	const outbox = live(() => db.outbox.toArray(), []);
 	const pendingIds = $derived(new Set(outbox.current.map((row) => row.mutation.record_id)));
-	let snapshot = $state(initial);
-	$effect(() => {
-		if (data.current.items.length || data.current.projects.length) snapshot = data.current;
-	});
-	onMount(async () => {
-		snapshot = await loadData();
-	});
+	const snapshot = $derived(data.current);
+	const pinFocus = pinRowFocus(() => snapshot.items);
 	const needle = $derived(search.toLocaleLowerCase());
-	const visible = $derived(
-		snapshot.items.filter((x) => `${x.name} ${x.description}`.toLocaleLowerCase().includes(needle)),
-	);
-	const pinned = $derived(
-		visible
-			.filter((x) => !x.archived_at && x.pinned_at !== null)
-			.sort((a, b) => a.pin_sort - b.pin_sort),
-	);
-	const active = $derived(visible.filter((x) => !x.archived_at && x.pinned_at === null));
-	const archived = $derived(visible.filter((x) => x.archived_at));
+	function matchesSearch(item: RecordOf<'work_item'>) {
+		return `${item.name} ${item.description}`.toLocaleLowerCase().includes(needle);
+	}
+	const visible = $derived(snapshot.items.filter(matchesSearch));
+	const pinned = $derived(orderPinned(snapshot.items));
+	const visiblePinned = $derived(pinned.filter(matchesSearch));
+	const active = $derived(visible.filter((x) => x.archived_at === null && x.pinned_at === null));
+	const archived = $derived(visible.filter((x) => x.archived_at !== null));
 	function typeFor(id: string) {
 		return snapshot.types.find((x) => x.id === id) ?? snapshot.types[0];
 	}
@@ -100,7 +93,6 @@
 			pin_sort: 0,
 			archived_at: null,
 		});
-		snapshot = await loadData();
 		name = '';
 		description = '';
 		projectName = '';
@@ -125,7 +117,6 @@
 		} else {
 			await repo.update('project', project.id, { archived_at: Date.now() });
 			projectEdit = null;
-			snapshot = await loadData();
 		}
 	}
 	async function renameProject() {
@@ -138,10 +129,35 @@
 		await repo.update('project', projectEdit.id, { name: result.name });
 		projectEdit = null;
 		renameOpen = false;
-		snapshot = await loadData();
 		showToast({ message: 'Project renamed.' });
 	}
 </script>
+
+{#snippet activeRow(item: RecordOf<'work_item'>, section: string, pinIndex = -1)}
+	{@const type = typeFor(item.type_id)}
+	{#if type}
+		<div class="pending-row" data-pin-row={item.id}>
+			<WorkItemRow
+				name={item.name}
+				typeName={type.name}
+				typeColor={type.color}
+				projectName={projectFor(item.project_id)?.name}
+				pinned={pinIndex !== -1}
+				onstart={() => startItem(item)}
+				onopen={() => goto(resolve(`/items/${item.id}`))}
+				onpin={(value) => pinFocus.change(item.id, value, section)}
+				onmove={pinIndex === -1 ? undefined : (direction) => changePin(item.id, { direction })}
+				canMoveUp={pinIndex > 0}
+				canMoveDown={pinIndex !== -1 && pinIndex < pinned.length - 1}
+			/>
+			{#if pendingIds.has(item.id)}<span
+					class="pending-dot"
+					role="img"
+					aria-label="Not backed up yet"
+				></span>{/if}
+		</div>
+	{/if}
+{/snippet}
 
 <svelte:head><title>Items · Hourtrail</title></svelte:head>
 <header class="heading">
@@ -176,30 +192,24 @@
 		onaction={() => (adding = true)}
 	/>
 {:else}
-	{#if pinned.length}<section>
-			<h2>Pinned</h2>
-			{#each pinned as item (item.id)}{@const type = typeFor(item.type_id)}{#if type}<div
-						class="pending-row"
-					>
-						<WorkItemRow
-							name={item.name}
-							typeName={type.name}
-							typeColor={type.color}
-							projectName={projectFor(item.project_id)?.name}
-							pinned
-							onstart={() => startItem(item)}
-							onopen={() => goto(resolve(`/items/${item.id}`))}
-						/>{#if pendingIds.has(item.id)}<span
-								class="pending-dot"
-								role="img"
-								aria-label="Not backed up yet"
-							></span>{/if}
-					</div>{/if}{/each}
+	{#if visiblePinned.length || pinFocus.holds('items-pinned')}<section
+			aria-labelledby="items-pinned"
+		>
+			<h2 id="items-pinned" tabindex="-1" onblur={() => pinFocus.release('items-pinned')}>
+				Pinned
+			</h2>
+			{#each visiblePinned as item (item.id)}
+				{@render activeRow(item, 'items-pinned', pinned.indexOf(item))}
+			{/each}
 		</section>{/if}
 	{#each snapshot.projects.filter((p) => p.archived_at === null) as project (project.id)}
-		{@const rows = itemsFor(project.id)}{#if rows.length}<section>
+		{@const rows = itemsFor(project.id)}
+		{@const section = `items-project-${project.id}`}
+		{#if rows.length || pinFocus.holds(section)}<section aria-labelledby={section}>
 				<div class="section-title">
-					<h2>{project.name}</h2>
+					<h2 id={section} tabindex="-1" onblur={() => pinFocus.release(section)}>
+						{project.name}
+					</h2>
 					<Menu
 						label={`Options for ${project.name}`}
 						items={[
@@ -228,41 +238,21 @@
 						]}
 					/>
 				</div>
-				{#each rows as item (item.id)}{@const type = typeFor(item.type_id)}{#if type}<div
-							class="pending-row"
-						>
-							<WorkItemRow
-								name={item.name}
-								typeName={type.name}
-								typeColor={type.color}
-								projectName={project.name}
-								onstart={() => startItem(item)}
-								onopen={() => goto(resolve(`/items/${item.id}`))}
-							/>{#if pendingIds.has(item.id)}<span
-									class="pending-dot"
-									role="img"
-									aria-label="Not backed up yet"
-								></span>{/if}
-						</div>{/if}{/each}
+				{#each rows as item (item.id)}
+					{@render activeRow(item, section)}
+				{/each}
 			</section>{/if}
 	{/each}
-	{@const noProject = itemsFor(null)}{#if noProject.length}<section>
-			<h2>No project</h2>
-			{#each noProject as item (item.id)}{@const type = typeFor(item.type_id)}{#if type}<div
-						class="pending-row"
-					>
-						<WorkItemRow
-							name={item.name}
-							typeName={type.name}
-							typeColor={type.color}
-							onstart={() => startItem(item)}
-							onopen={() => goto(resolve(`/items/${item.id}`))}
-						/>{#if pendingIds.has(item.id)}<span
-								class="pending-dot"
-								role="img"
-								aria-label="Not backed up yet"
-							></span>{/if}
-					</div>{/if}{/each}
+	{@const noProject = itemsFor(null)}
+	{#if noProject.length || pinFocus.holds('items-no-project')}<section
+			aria-labelledby="items-no-project"
+		>
+			<h2 id="items-no-project" tabindex="-1" onblur={() => pinFocus.release('items-no-project')}>
+				No project
+			</h2>
+			{#each noProject as item (item.id)}
+				{@render activeRow(item, 'items-no-project')}
+			{/each}
 		</section>{/if}
 	<section>
 		<button

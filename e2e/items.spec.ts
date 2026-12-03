@@ -17,7 +17,8 @@ test('work items keep session identity and type history through edits and archiv
 	await expect(page.getByText('Work item added')).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('库存管理系统开发')).toBeVisible();
-	await page.getByRole('button', { name: 'Details for 库存管理系统开发' }).click();
+	await page.getByRole('button', { name: 'Actions for 库存管理系统开发' }).click();
+	await page.getByRole('menuitem', { name: 'Details' }).click();
 	await page.getByRole('switch', { name: 'Pinned' }).click();
 	await page.getByRole('button', { name: 'Items' }).click();
 	await page.getByLabel('Search work items').fill('库存');
@@ -51,7 +52,8 @@ test('work items keep session identity and type history through edits and archiv
 		};
 	});
 	expect(before.session).toBeTruthy();
-	await page.getByRole('button', { name: 'Details for 库存管理系统开发' }).click();
+	await page.getByRole('button', { name: 'Actions for 库存管理系统开发' }).click();
+	await page.getByRole('menuitem', { name: 'Details' }).click();
 	await page.getByLabel('Activity type').selectOption({ label: 'Volunteer' });
 	await page.getByLabel('Description').click();
 	await expect

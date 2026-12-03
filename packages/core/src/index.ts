@@ -15,6 +15,7 @@ export * from './schema';
 export * from './time';
 export * from './places';
 export * from './sessions';
+export * from './pins';
 export * from './review';
 export * from './reminders';
 export * from './sync/mutation';
