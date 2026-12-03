@@ -68,12 +68,36 @@ for (const route of SHOT_ROUTES) {
 			await expect.poll(async () => (await note.boundingBox())!.height).toBe(initialHeight);
 		}
 
+		if (route.open === 'item' || route.open === 'item-menu') {
+			await page.getByRole('button', { name: 'Actions for 库存管理系统开发', exact: true }).click();
+			const menu = page.getByRole('menu');
+			await expect(menu.getByRole('menuitem', { name: 'Unpin from Home' })).toBeVisible();
+			if (route.open === 'item') {
+				await menu.getByRole('menuitem', { name: 'Details', exact: true }).click();
+				await expect(
+					page.getByRole('heading', { name: '库存管理系统开发', exact: true }),
+				).toBeVisible();
+				await expect(page.getByRole('switch', { name: 'Pinned' })).toBeChecked();
+			}
+		}
+		if (route.open === 'history-add') {
+			await page.getByRole('button', { name: 'Add session', exact: true }).click();
+			const editor = testInfo.project.use.isMobile
+				? page.getByRole('dialog', { name: 'Add session' })
+				: page.getByRole('complementary', { name: 'Session editor' });
+			await expect(editor.getByRole('heading', { name: 'Add session', exact: true })).toBeVisible();
+			const reference = editor.getByRole('heading', { name: /^This day/ });
+			await expect(reference).toBeVisible();
+			await expect(editor.getByText('New session', { exact: true })).toBeVisible();
+			await editor.getByText('New session', { exact: true }).scrollIntoViewIfNeeded();
+			await expect(reference).toBeInViewport();
+		}
 		await expect(page.locator('main')).not.toBeEmpty();
 		await expect(page.locator('body')).toHaveJSProperty(
 			'scrollWidth',
 			await page.evaluate(() => window.innerWidth),
 		);
-		const overlay = route.path.includes('?open=');
+		const overlay = route.path.includes('?open=') || route.open === 'item-menu';
 		if (overlay) {
 			// Overlays are captured in the viewport, with the open overlay in view.
 			const open = page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').first();
@@ -100,7 +124,7 @@ for (const route of SHOT_ROUTES) {
 		}
 		await page.screenshot({
 			path: join(directory, `${route.name}-${testInfo.project.name}.png`),
-			fullPage: !overlay,
+			fullPage: !overlay && route.open !== 'history-add',
 			animations: 'disabled',
 		});
 	});

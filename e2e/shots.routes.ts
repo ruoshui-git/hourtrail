@@ -6,6 +6,7 @@ export type ShotRoute = {
 	name: string;
 	path: string;
 	seed?: 'empty' | 'idle' | 'running' | 'untitled';
+	open?: 'item' | 'item-menu' | 'history-add';
 };
 
 export const SHOT_ROUTES: ShotRoute[] = [
@@ -14,8 +15,11 @@ export const SHOT_ROUTES: ShotRoute[] = [
 	{ name: 'home-running', path: '/', seed: 'running' },
 	{ name: 'home-untitled', path: '/', seed: 'untitled' },
 	{ name: 'items', path: '/items', seed: 'idle' },
+	{ name: 'item', path: '/items', seed: 'idle', open: 'item' },
+	{ name: 'items-row-menu', path: '/items', seed: 'idle', open: 'item-menu' },
 	{ name: 'history', path: '/history', seed: 'idle' },
 	{ name: 'history-yesterday', path: '/history?day=2026-11-11', seed: 'idle' },
+	{ name: 'history-add', path: '/history', seed: 'idle', open: 'history-add' },
 	{ name: 'reports', path: '/reports' },
 	{ name: 'settings', path: '/settings' },
 	{ name: 'gallery', path: '/dev/gallery' },

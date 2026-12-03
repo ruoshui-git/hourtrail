@@ -24,9 +24,8 @@ for (const destination of destinations) {
 		await expect(page.locator('main h1').first()).toBeVisible();
 
 		if (destination.name === 'items' && testInfo.project.name === 'chromium') {
-			await page
-				.getByRole('button', { name: 'Details for 库存管理系统开发' })
-				.click({ force: true });
+			await page.getByRole('button', { name: 'Actions for 库存管理系统开发' }).click();
+			await page.getByRole('menuitem', { name: 'Details', exact: true }).click();
 			await expect(page.locator('main h1')).toHaveText('库存管理系统开发');
 		}
 

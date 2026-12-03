@@ -99,7 +99,8 @@ test('projects can be renamed, filled, moved, archived, restored, and deleted wh
 		.then((count) => expect(count).toBe(0));
 	await page.goto('/items');
 	await expect(page.getByRole('heading', { name: 'No project' })).toBeVisible();
-	await page.getByRole('button', { name: 'Details for 库存管理系统开发' }).click();
+	await page.getByRole('button', { name: 'Actions for 库存管理系统开发' }).click();
+	await page.getByRole('menuitem', { name: 'Details', exact: true }).click();
 	await page.getByLabel('Project').selectOption(projectId);
 	await page.getByLabel('Description').click();
 	await expect
