@@ -275,6 +275,11 @@
 		),
 	);
 	const shortDuration = (minutes: number) => formatMinutes(minutes, data.current.durationFormat);
+	// A desktop Add draft belongs to the day it was opened on (M6R-04).
+	$effect(() => {
+		void selectedDay;
+		draft = null;
+	});
 	async function selectDay(day: string) {
 		await goto(resolve(day === today ? '/history' : `/history?day=${day}`));
 	}

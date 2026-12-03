@@ -183,9 +183,7 @@
 			label="Pinned"
 			bind:checked={() => pinned, () => {}}
 			onchange={setPinned}
-			disabled={pinBusy ||
-				data.current.item.archived_at !== null ||
-				data.current.item.deleted_at !== null}
+			disabled={data.current.item.archived_at !== null || data.current.item.deleted_at !== null}
 		/>
 	</div>
 	<section>

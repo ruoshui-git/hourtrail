@@ -215,3 +215,20 @@ test('History opens a fresh request with each Add and restores the current invok
 		await expect(panel.getByLabel('Start')).toHaveValue('2026-11-12T08:00');
 	}
 });
+
+test('changing day clears a desktop Add draft (M6R-04)', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'The desktop pane holds drafts; phones use a modal sheet.');
+	await page.clock.setFixedTime(new Date('2026-11-12T14:00:00-05:00'));
+	await setSessions(page, [
+		{ start: at('2026-11-12T08:00:00-05:00'), end: at('2026-11-12T09:00:00-05:00') },
+		{ start: at('2026-11-12T11:00:00-05:00'), end: at('2026-11-12T12:00:00-05:00') },
+	]);
+	await openHistory(page);
+	await headerAdd(page).click();
+	const panel = editor(page, false);
+	await expect(panel.getByRole('heading', { name: 'Add session', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Previous day', exact: true }).click();
+	await expect(page).toHaveURL(/day=2026-11-11/);
+	await expect(panel.getByRole('heading', { name: 'Add session', exact: true })).toHaveCount(0);
+	await expect(panel.getByText('Select a session to see its details.')).toBeVisible();
+});

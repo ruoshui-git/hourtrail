@@ -64,9 +64,19 @@ describe('History Add prefills', () => {
 		expect(addSessionPrefill([session(at(8), null)], day, zone, at(10))).toEqual(
 			range(at(9), null),
 		);
+		// M6R-03: a past day full up to midnight keeps the start on that day.
 		expect(addSessionPrefill([session(at(23), end + HOUR)], day, zone, end + HOUR)).toEqual(
-			range(end, null),
+			range(at(23, 45), null),
 		);
+		const fall = dayBounds('2026-11-01', zone);
+		expect(
+			addSessionPrefill(
+				[session(fall.end - 90 * 60_000, fall.end)],
+				'2026-11-01',
+				zone,
+				fall.end + HOUR,
+			),
+		).toEqual(range(fall.end - 15 * 60_000, null));
 	});
 
 	it('keeps rounded taps after a preceding short session and before the next session', () => {

@@ -236,3 +236,43 @@ test('Items pins from its row menu, archived items have no action, and Home rest
 	await toast(page, 'Unpinned').last().getByRole('button', { name: 'Undo' }).click();
 	await expectPinned(page, [inventory]);
 });
+
+test('keyboard moves keep focus on the moved row and the Pinned switch keeps focus (M6R-01, M6R-02)', async ({
+	page,
+}) => {
+	// Equal ranks: moving the second item up leaves its own pin_sort at 1, so focus must follow
+	// the row's position rather than its rank.
+	const first = workItem(inventory, { pinned_at: now - 200, pin_sort: 1 });
+	const second = workItem(temple, { pinned_at: now - 100, pin_sort: 1 });
+	await openSeeded(page, '/', [first, second]);
+	await expectPinned(page, [inventory, temple]);
+
+	await actions(page, inventory).focus();
+	await page.keyboard.press('Enter');
+	await page.getByRole('menuitem', { name: 'Move down', exact: true }).press('Enter');
+	await expectPinned(page, [temple, inventory]);
+	await expect(actions(page, inventory)).toBeFocused();
+
+	await actions(page, inventory).focus();
+	await page.keyboard.press('Enter');
+	await page.getByRole('menuitem', { name: 'Move up', exact: true }).press('Enter');
+	await expectPinned(page, [inventory, temple]);
+	await expect(actions(page, inventory)).toBeFocused();
+
+	await page.goto('/items');
+	await expectPinned(page, [inventory, temple]);
+	await actions(page, inventory).focus();
+	await page.keyboard.press('Enter');
+	await page.getByRole('menuitem', { name: 'Move down', exact: true }).press('Enter');
+	await expectPinned(page, [temple, inventory]);
+	await expect(actions(page, inventory)).toBeFocused();
+
+	await page.goto(`/items/${second.id}`);
+	const pinned = page.getByRole('switch', { name: 'Pinned' });
+	await expect(pinned).toBeChecked();
+	await pinned.focus();
+	await page.keyboard.press('Space');
+	await expect(pinned).not.toBeChecked();
+	await expect.poll(() => readItem(page, second.id)).toMatchObject({ pinned_at: null });
+	await expect(pinned).toBeFocused();
+});

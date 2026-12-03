@@ -49,7 +49,6 @@
 	import { defaultReminderEnd, shouldPromptReminder } from '$lib/features/reminders/domain';
 	import DateTimeInput from '$lib/components/DateTimeInput.svelte';
 	import { onMount } from 'svelte';
-	import { changePin } from '$lib/features/pins/toast';
 	import { pinRowFocus } from '$lib/features/pins/focus.svelte';
 
 	type Session = RecordOf<'session'>;
@@ -855,7 +854,7 @@
 								onstart={() => startItem(item.id)}
 								onopen={() => itemName(item)}
 								onpin={(value) => pinFocus.change(item.id, value, 'home-pinned')}
-								onmove={(direction) => changePin(item.id, { direction })}
+								onmove={(direction) => pinFocus.move(item.id, direction, 'home-pinned')}
 								canMoveUp={index > 0}
 								canMoveDown={index < pinned.length - 1}
 							/>

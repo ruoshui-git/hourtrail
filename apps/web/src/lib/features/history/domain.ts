@@ -56,7 +56,9 @@ export function addSessionPrefill(
 	if (candidate >= cap) {
 		const start = Math.max(dayStart, floorToQuarterHour(cap - HOUR, tz));
 		if (occupied.some((slice) => slice.start < cap && slice.end > start)) {
-			return { start_at: Math.max(dayStart, cap), end_at: null };
+			// A past day can be full up to midnight; keep the start on the selected day (M6R-03).
+			const fallback = cap < dayEnd ? cap : floorToQuarterHour(dayEnd - 1, tz);
+			return { start_at: Math.max(dayStart, fallback), end_at: null };
 		}
 		return prefill(start, cap);
 	}

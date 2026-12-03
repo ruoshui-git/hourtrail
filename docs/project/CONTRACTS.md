@@ -1,6 +1,6 @@
 # Contracts
 
-**Frozen.** Change only through a root-approved amendment plus a decision. Version 1.1 (2026-12-03, Milestone 6; v1.0 amended after review M6C, see REVIEW_FINDINGS.md and D-008).
+**Frozen.** Change only through a root-approved amendment plus a decision. Version 1.2 (2026-12-03, Milestone 6; v1.0 amended after review M6C (D-008), v1.1 after review M6R (D-009); see REVIEW_FINDINGS.md).
 
 ## C-1 Pins (`packages/core/src/pins.ts`, exported from `@hourtrail/core`)
 
@@ -50,7 +50,7 @@ Pure. `sessions` are the non-deleted sessions. Times are epoch ms. Everything is
 - `addSessionPrefill(sessions, day, tz, now)`:
   - cap = `min(now, dayEnd)`.
   - Candidate start: the latest clipped end of an **ended** slice on the day; if there is none, 09:00 wall time in `tz` on `day`.
-  - If the candidate start ≥ cap (an empty today before 9:00, or a last session ending now or later): start = `max(dayStart, quarter(cap − 60 min))`, end = cap, unless that range overlaps an occupied interval, in which case start = the candidate clamped to `[dayStart, cap]` and end = null.
+  - If the candidate start ≥ cap (an empty today before 9:00, or a last session ending now or later): start = `max(dayStart, quarter(cap − 60 min))`, end = cap, unless that range overlaps an occupied interval, in which case end = null and start = `cap` when `cap < dayEnd` (today), otherwise `quarter(dayEnd − 1 ms)` so the start stays on the selected day (v1.2, M6R-03).
   - Otherwise: if the candidate start lies inside an occupied interval (a running session), end = null. Else end = `min(start + 60 min, next occupied start > start, cap)`.
   - end = null whenever the computed end − start < 1 min.
 - `slotAt(sessions, day, tz, at, now)`:
@@ -72,5 +72,5 @@ Props: `{ start: number | null; end: number | null; running: boolean; typeId: st
 ## C-6 History Add lifecycle (HIST-1, HIST-3, HIST-4)
 
 - Every Add action on History's day view (header button, GapRow Add, ribbon tap) goes through one opener with a prefill. On phones it opens the global Add session sheet; at desktop width it replaces the right pane's request with the new draft and moves focus to the pane heading "Add session".
-- Each new request starts a fresh editor (no fields carried from the previous draft). Save and Close clear the draft and return focus to the invoking control when it still exists. Selecting a session replaces the draft with that session's editor.
+- Each new request starts a fresh editor (no fields carried from the previous draft). Save and Close clear the draft and return focus to the invoking control when it still exists. Selecting a session replaces the draft with that session's editor. Changing the selected day clears the draft (v1.2, M6R-04).
 - On an empty day the header's Add session is the only Add action (the empty state keeps its message without its own button).

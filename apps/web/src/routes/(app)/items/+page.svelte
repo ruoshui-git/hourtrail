@@ -19,7 +19,6 @@
 	} from '$lib/components';
 	import { showToast } from '$lib/components/toasts.svelte';
 	import { validateProjectName } from '$lib/features/projects/domain';
-	import { changePin } from '$lib/features/pins/toast';
 	import { pinRowFocus } from '$lib/features/pins/focus.svelte';
 	import type { RecordOf } from '@hourtrail/core';
 	let search = $state('');
@@ -146,7 +145,9 @@
 				onstart={() => startItem(item)}
 				onopen={() => goto(resolve(`/items/${item.id}`))}
 				onpin={(value) => pinFocus.change(item.id, value, section)}
-				onmove={pinIndex === -1 ? undefined : (direction) => changePin(item.id, { direction })}
+				onmove={pinIndex === -1
+					? undefined
+					: (direction) => pinFocus.move(item.id, direction, section)}
 				canMoveUp={pinIndex > 0}
 				canMoveDown={pinIndex !== -1 && pinIndex < pinned.length - 1}
 			/>
@@ -342,6 +343,7 @@
 <style>
 	.heading {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
 		gap: var(--ht-space-4);
@@ -364,8 +366,10 @@
 		font: var(--ht-type-label);
 	}
 
+	/* Wrap below the title on phones instead of squeezing "Projects" letter by letter. */
 	.heading-actions {
 		display: flex;
+		flex-shrink: 0;
 		align-items: center;
 		gap: var(--ht-space-2);
 	}
