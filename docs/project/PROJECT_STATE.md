@@ -4,7 +4,7 @@ Updated 2026-12-03. Root keeps this current after every milestone, merge or hand
 
 ## Current milestone
 
-**Milestone 6: pinning and past sessions** (owner feedback, 2026-12-03). Plan approved (D-004 to D-007); contracts v1.0 in `CONTRACTS.md`, under independent review before delegation.
+**Milestone 6: pinning and past sessions** (owner feedback, 2026-12-03). Plan approved by the owner (D-004 to D-007). Contracts v1.1 in `CONTRACTS.md` (frozen after review M6C, D-008). Next: one orchestrator with PIN and HIST slices.
 
 Requirements:
 
@@ -21,16 +21,15 @@ Exit gate: `pnpm check`, build, full E2E (Chromium and WebKit iPhone) green on t
 
 ## Baseline on `main` (3546c92)
 
-Milestone 5 plus fix-editor-zone deployed to production. Last recorded full E2E: 178 passed (2026-11-22). Unit counts to be recorded at the first verification.
+Milestone 5 plus fix-editor-zone deployed to production. `pnpm check` green on 3546c92 (root, 2026-12-03): unit tests core 436, web 328, worker 149 (913 total). Last recorded full E2E: 178 passed (2026-11-22).
 
 ## Open
 
-- **Waiting on the owner:** approval of the Milestone 6 plan and its open choices.
+- **Waiting on the owner:** nothing for Milestone 6.
 - **Unverified:** owner device checks listed in PROGRESS.md (Milestone 5).
 - **Known limitations:** PROGRESS.md notes.
 
 ## Next
 
-1. Record the owner's answers as decisions; freeze the small UI contract (DayRibbon draft segment, editor props) in `CONTRACTS.md`.
-2. Delegate Milestone 6 to a Codex Sol orchestrator with two slices (PIN, HIST).
-3. Verify, review, merge, deploy.
+1. Delegate Milestone 6 (PIN and HIST slices) to a Codex Sol orchestrator from the amended `main` head.
+2. Verify the integration head, run an independent review, fix, merge, deploy staging then production (D-003).

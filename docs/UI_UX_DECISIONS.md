@@ -35,7 +35,7 @@ Durable screen layouts, flows and interaction decisions. Visual rules live in [D
 
 ## History
 
-- Phone: a date header with previous and next, the DayRibbon, the day's totals, then the TrailList with GapRows. Tapping a session opens the session editor sheet; tapping a GapRow's Add opens it prefilled with the gap's bounds. The day header always has **Add session**, prefilled to start where the day's last session ended (9:00 AM on an empty day), one hour long and never past now. Tapping an empty part of the ribbon opens Add session at that time (rounded down to 15 minutes), fitted between the sessions around it. A "Review" control at the top opens Daily review for that day when it has issues.
+- Phone: a date header with previous and next, the DayRibbon, the day's totals, then the TrailList with GapRows. Tapping a session opens the session editor sheet; tapping a GapRow's Add opens it prefilled with the gap's bounds. The day header always has **Add session**, prefilled to start where the day's last session ended (9:00 AM on an empty day) and to run up to an hour, never past now or into the next session; when no hour fits, End is left blank (CONTRACTS C-4). On an empty day it is the only Add button. Tapping an empty part of the ribbon opens Add session at that time (rounded down to 15 minutes), fitted between the sessions around it. A "Review" control at the top opens Daily review for that day when it has issues.
 - Desktop: a day list and trail on the left, the session editor as a permanent right pane (Add session opens there too, headed "Add session"), and a search bar with filters (text across item names and notes, type, project, place, date range) that turns the left pane into a results table.
 
 ## Session editor (sheet or pane)

@@ -39,3 +39,9 @@ Each entry records the decision, the reason, the rejected alternatives and who a
 
 - History's day header always has Add session. Tapping an empty part of History's ribbon opens Add session fitted to the free space at that time. On desktop, Add opens in the right-hand pane instead of a sheet.
 - **Approved by:** owner (ribbon tap included).
+
+## D-008: Contract amendments after review M6C (2026-12-03)
+
+- CONTRACTS v1.1 resolves M6C-01 to M6C-12: occupied-interval rules for prefills and ribbon taps, DST-safe quarter rounding in core time, exact instants for untouched prefilled fields, pin actions planned and written in one transaction with no write to deleted or archived items, pin fields written only by pin actions, move order from the full pinned list, time-based ribbon hit testing, a non-interactive reference ribbon, and one Add lifecycle on History.
+- **Declined in part (M6C-07):** no separate keyboard control for picking a ribbon gap; the header Add session plus editable times (and GapRows) are the keyboard path, and the ribbon tap is a pointer shortcut.
+- **Approved by:** root.
