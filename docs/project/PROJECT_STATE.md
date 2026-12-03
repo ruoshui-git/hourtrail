@@ -4,7 +4,7 @@ Updated 2026-12-03. Root keeps this current after every milestone, merge or hand
 
 ## Current milestone
 
-**Milestone 6: pinning and past sessions** (owner feedback, 2026-12-03). Built, reviewed (M6C on the contracts, M6R on the code), fixed and gated; merged to `main` and deployed (see Baseline). Contracts v1.2 (D-008, D-009).
+**Milestone 6: pinning and past sessions** (owner feedback, 2026-12-03). Built, reviewed (M6C on the contracts, M6R on the code), fixed and gated; merged to `main` at `f1e1941`. CI green and staging deployed; production deployed 2026-12-03 from `f1e1941` (Worker version 124fb4c2, no migrations; `/api/health` 200, unauthenticated `/api/sync/pull` 401, new UI strings present in the production bundles). Contracts v1.2 (D-008, D-009).
 
 Requirements:
 
