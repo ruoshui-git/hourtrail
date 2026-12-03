@@ -17,3 +17,6 @@ shots/
 .env.*
 .vitest-report.json
 .secrets/
+
+# Host-specific notes (tiered delegation)
+*.local.md

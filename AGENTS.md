@@ -1,6 +1,6 @@
 # Hourtrail agent guide
 
-Shared guide for Codex and Claude. Hourtrail is a personal time tracker: an iPhone-first, offline-capable Svelte PWA with cloud sync through one Cloudflare Worker and D1.
+Shared guide for every agent (Claude and Codex). Hourtrail is a personal time tracker: an iPhone-first, offline-capable Svelte PWA with cloud sync through one Cloudflare Worker and D1.
 
 ## Working rules
 
@@ -14,6 +14,22 @@ Shared guide for Codex and Claude. Hourtrail is a personal time tracker: an iPho
 - English UI only, in **American English** spelling (color, center, meters, gray, recognize, canceled, behavior); user content is any Unicode (test with `库存管理系统开发`, `第1寺院`, `修复洗手台`).
 - When a decision is missing, stop and report `blocked` with your questions instead of guessing.
 
+## Sources of truth (read before changing anything)
+
+1. [docs/PRD.md](docs/PRD.md) for behaviour; feature requirements added after Milestone 5 carry IDs (such as `PIN-1`) in [docs/project/PROJECT_STATE.md](docs/project/PROJECT_STATE.md).
+2. [docs/SPEC.md](docs/SPEC.md), plus `docs/project/CONTRACTS.md` once it exists. **CONTRACTS.md is frozen.** Never change it without root approval. If it is wrong or missing something, stop and report a `CONTRACT ISSUE`.
+3. [docs/project/DECISIONS.md](docs/project/DECISIONS.md) (D-001…). Don't contradict a decision. If one seems wrong, stop and report.
+4. [docs/project/ORCHESTRATION.md](docs/project/ORCHESTRATION.md): roles, branches, briefs and reports for orchestrators and workers.
+
+If these are ambiguous for your task, **ask in your report instead of guessing**. Two agents guessing differently produce incompatible code.
+
+## Publication rules
+
+- Never commit secrets, `.env` files, keys or tokens.
+- Never commit real personal data or host-specific values: IPs, host names, T3 environment and project IDs, relay endpoints, or private third-party URLs.
+- Delegate task and thread IDs are fine to commit; keep them in the ledger for traceability.
+- Put real values in git-ignored `*.local.md` and `.env` files, with placeholders in the committed docs.
+
 ## Documentation map
 
 | Document                                           | Holds                                                                                                                               |
@@ -24,7 +40,7 @@ Shared guide for Codex and Claude. Hourtrail is a personal time tracker: an iPho
 | [docs/UI_UX_DECISIONS.md](docs/UI_UX_DECISIONS.md) | Screens and flows, plus a changelog                                                                                                 |
 | [docs/PROGRESS.md](docs/PROGRESS.md)               | Task table, gates, scenario matrix                                                                                                  |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md)                 | Setup, deploy, keys, backups, restore, recovery                                                                                     |
-| [docs/agents/codex.md](docs/agents/codex.md)       | Codex delegation, usage budget, verification loop                                                                                   |
+| [docs/project/](docs/project/)                     | Delegation state: PROJECT_STATE, TASK_LEDGER, DECISIONS, REVIEW_FINDINGS, RECOVERY, ENVIRONMENT, ORCHESTRATION                      |
 
 Before a user-facing change, read the relevant UI_UX_DECISIONS section; after it, update it and add one changelog line.
 
@@ -35,7 +51,7 @@ apps/web/        SvelteKit SPA: src/routes, src/lib/{features,components,styles}
 apps/worker/     Cloudflare Worker: src/index.ts, routes/, migrations/, wrangler.jsonc (envs: staging, production)
 packages/core/   pure domain logic, zod schemas, tests
 e2e/             Playwright specs, one file per acceptance scenario
-scripts/         heavy, agent/ (codex-run, codex-usage, verify, report schema, brief template)
+scripts/         heavy (shared build/E2E lock), setup and backup scripts, crop-shot.mjs
 docs/            see above
 ```
 
@@ -61,8 +77,12 @@ Run from the repo root (or the task worktree). Builds, E2E and screenshots go th
 | E2E             | `scripts/heavy pnpm e2e`                                       | UI or sync changes    |
 | Screenshots     | `scripts/heavy pnpm shots`                                     | UI changes            |
 
-Use `HT_PORT_BASE` for every port so parallel tasks do not collide. Use `pnpm exec wrangler`, never a global `wrangler`.
+Use `HT_PORT_BASE` for every port so parallel tasks do not collide: worker `n` uses `HT_PORT_BASE=$((8300 + 10 * n))` (ports bound to 127.0.0.1). Run at most one browser suite at a time (`scripts/heavy` enforces it) and stop every server you start. Use `pnpm exec wrangler`, never a global `wrangler`.
 
 ## Git and deploy
 
-`main` is trunk. Task branches `task/NAME` live in `.worktrees/NAME`. Codex never commits; the orchestrator verifies, commits, rebases and fast-forwards. CI deploys `main` to staging. Production is deployed only by the orchestrator after owner approval.
+- `main` is trunk; only root fast-forwards it. Workers work on `t3/<slice>` branches in their own worktrees; a milestone orchestrator integrates on `integration/<milestone>`.
+- Commit coherent, tested changes with Conventional Commits (with a why-body), ending each with your agent attribution line. No force pushes or history rewrites.
+- **Before reporting done:** `pnpm check` passes, plus build and E2E for what you touched; your work is committed and your branch pushed.
+- CI deploys `main` to staging. Production is deployed only by root (standing owner approval once a milestone's gate passes; see D-003).
+- Report honestly: what you ran, its pass/fail counts, what you did not verify, and open questions.

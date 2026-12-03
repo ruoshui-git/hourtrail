@@ -1,5 +1,5 @@
 // Crop a tall screenshot into review-sized slices (no image libraries on this host).
-// Usage: node scripts/agent/crop-shot.mjs IN.png OUT_PREFIX [SLICE_HEIGHT=1400] [SCALE=1]
+// Usage: node scripts/crop-shot.mjs IN.png OUT_PREFIX [SLICE_HEIGHT=1400] [SCALE=1]
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 const [file, out, sliceH = '1400', scale = '1'] = process.argv.slice(2);

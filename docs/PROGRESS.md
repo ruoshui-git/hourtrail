@@ -1,6 +1,8 @@
 # Hourtrail progress
 
-Status values: `todo`, `active` (with the run name), `review`, `done` (with the commit), `blocked` (with the reason). Tasks marked ∥ can run in parallel with the task before them. "You" means the orchestrator does it directly. Model routing in the "Who" column is the default; [agents/codex.md](agents/codex.md) says when the shared Codex usage window forces Luna instead of Sol.
+Status values: `todo`, `active` (with the run name), `review`, `done` (with the commit), `blocked` (with the reason). Tasks marked ∥ can run in parallel with the task before them. "You" means the orchestrator does it directly. Model routing in the "Who" column is the default;
+
+From 2026-12-03 new work is tracked in [project/](project/) (PROJECT_STATE, TASK_LEDGER, DECISIONS) under tiered delegation; this file keeps the history of Milestones 0–5 and the scenario matrix.
 
 ## Milestone 0: foundation
 
