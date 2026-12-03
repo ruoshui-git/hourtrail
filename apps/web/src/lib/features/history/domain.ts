@@ -1,5 +1,12 @@
 import { formatMinutes } from '$lib/format';
-import { dayBounds, dayOf, parseLocalDateTime, splitByDay, type Day } from '@hourtrail/core';
+import {
+	dayBounds,
+	dayOf,
+	floorToQuarterHour,
+	parseLocalDateTime,
+	splitByDay,
+	type Day,
+} from '@hourtrail/core';
 import type { RibbonSegment, TrailRow } from '$lib/components';
 import { formatClock } from '$lib/components/trail';
 import type { RecordOf } from '@hourtrail/core';
@@ -8,6 +15,81 @@ type Session = RecordOf<'session'>;
 type WorkItem = RecordOf<'work_item'>;
 type ActivityType = RecordOf<'activity_type'>;
 type Place = RecordOf<'place'>;
+type SessionTimes = Pick<Session, 'start_at' | 'end_at'>;
+type Prefill = { start_at: number; end_at: number | null };
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+function occupiedIntervals(
+	sessions: readonly SessionTimes[],
+	dayStart: number,
+	dayEnd: number,
+	now: number,
+) {
+	return sessions.flatMap((session) => {
+		const start = Math.max(dayStart, session.start_at);
+		const end = Math.min(dayEnd, session.end_at ?? now);
+		return start < end ? [{ start, end, running: session.end_at === null }] : [];
+	});
+}
+
+function prefill(start: number, end: number): Prefill {
+	return { start_at: start, end_at: end - start >= MINUTE ? end : null };
+}
+
+export function addSessionPrefill(
+	sessions: readonly SessionTimes[],
+	day: Day,
+	tz: string,
+	now: number,
+): Prefill {
+	const { start: dayStart, end: dayEnd } = dayBounds(day, tz);
+	const cap = Math.min(now, dayEnd);
+	const occupied = occupiedIntervals(sessions, dayStart, dayEnd, now);
+	const lastEnd = occupied.reduce<number | undefined>(
+		(latest, slice) => (slice.running ? latest : Math.max(latest ?? slice.end, slice.end)),
+		undefined,
+	);
+	const morning = parseLocalDateTime(`${day}T09:00`, tz);
+	const candidate = lastEnd ?? (morning.ok ? morning.instant : dayStart);
+	if (candidate >= cap) {
+		const start = Math.max(dayStart, floorToQuarterHour(cap - HOUR, tz));
+		if (occupied.some((slice) => slice.start < cap && slice.end > start)) {
+			return { start_at: Math.max(dayStart, cap), end_at: null };
+		}
+		return prefill(start, cap);
+	}
+	let end = Math.min(candidate + HOUR, cap);
+	for (const slice of occupied) {
+		if (slice.start <= candidate && candidate < slice.end) {
+			return { start_at: candidate, end_at: null };
+		}
+		if (slice.start > candidate) end = Math.min(end, slice.start);
+	}
+	return prefill(candidate, end);
+}
+
+export function slotAt(
+	sessions: readonly SessionTimes[],
+	day: Day,
+	tz: string,
+	at: number,
+	now: number,
+): Prefill | null {
+	const { start: dayStart, end: dayEnd } = dayBounds(day, tz);
+	let freeStart = dayStart;
+	let freeEnd = Math.min(dayEnd, now);
+	if (at < freeStart || at >= freeEnd) return null;
+	for (const slice of occupiedIntervals(sessions, dayStart, dayEnd, now)) {
+		if (slice.end <= at) freeStart = Math.max(freeStart, slice.end);
+		else if (slice.start > at) freeEnd = Math.min(freeEnd, slice.start);
+		else return null;
+	}
+	const start = Math.max(freeStart, floorToQuarterHour(at, tz));
+	const result = prefill(start, Math.min(start + HOUR, freeEnd));
+	return result.end_at === null ? null : result;
+}
 
 export type HistorySettings = { long_gap_min?: number; duration_format?: 'hm' | 'decimal' };
 export type DayModel = {

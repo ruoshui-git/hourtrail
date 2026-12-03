@@ -75,4 +75,59 @@ describe('DayRibbon', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Work' }));
 		expect(onselect).toHaveBeenCalledWith('abc');
 	});
+
+	it('resolves a pointer click from its time, with half-open segment and now boundaries', async () => {
+		const onselect = vi.fn();
+		const onaddat = vi.fn();
+		const { container } = render(DayRibbon, {
+			dayStart: 100,
+			dayEnd: 25_100,
+			segments: [
+				{ id: 'short', start: 600, end: 1100, color: 'lake', label: 'Short session' },
+				{ id: 'running', start: 1500, end: null, color: 'fern', label: 'Running' },
+			],
+			ticks,
+			now: 2600,
+			onselect,
+			onaddat,
+		});
+		const track = container.querySelector<HTMLDivElement>('.track')!;
+		vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 0, 250, 44));
+		const short = screen.getByRole('button', { name: 'Short session' });
+		await fireEvent.click(short, { detail: 1, clientX: 27 }); // 800, inside short session
+		await fireEvent.click(short, { detail: 1, clientX: 30 }); // 1100, free even if the button received it
+		await fireEvent.click(track, { detail: 1, clientX: 34, clientY: 37 }); // 1500, running
+		await fireEvent.click(track, { detail: 1, clientX: 45 }); // 2600 = now
+		await fireEvent.click(track, { detail: 1, clientX: 46 });
+		await fireEvent.click(track, { detail: 1, clientX: 19 });
+		expect(onselect.mock.calls).toEqual([['short'], ['running']]);
+		expect(onaddat.mock.calls).toEqual([[1100]]);
+		expect(track.hasAttribute('tabindex')).toBe(false);
+		await fireEvent.click(short, { detail: 0 });
+		expect(onselect).toHaveBeenLastCalledWith('short');
+	});
+
+	it('clips and hides the draft from assistive tech and leaves reference spans noninteractive', async () => {
+		const onselect = vi.fn();
+		const onaddat = vi.fn();
+		const { container } = render(DayRibbon, {
+			dayStart: 0,
+			dayEnd: 25 * HOUR,
+			segments: [{ id: 'w', start: 0, end: HOUR, color: 'lake', label: 'Work' }],
+			ticks,
+			now: HOUR,
+			draft: { start: -HOUR, end: 2 * HOUR },
+			interactive: false,
+			onselect,
+			onaddat,
+		});
+		const draft = container.querySelector<HTMLElement>('.draft')!;
+		expect(draft.getAttribute('aria-hidden')).toBe('true');
+		expect(percent(draft.style.left)).toBe(0);
+		expect(percent(draft.style.width)).toBe(8);
+		expect(screen.queryByRole('button')).toBeNull();
+		await fireEvent.click(container.querySelector('.segment')!, { detail: 1, clientX: 1 });
+		expect(onselect).not.toHaveBeenCalled();
+		expect(onaddat).not.toHaveBeenCalled();
+	});
 });

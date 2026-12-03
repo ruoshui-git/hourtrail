@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { formatMinutes } from '$lib/format';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -19,8 +19,14 @@
 	import { Banner, Button, DayRibbon, EmptyState, FilterChip, TrailList } from '$lib/components';
 	import { db, repo } from '$lib/db/app';
 	import { live } from '$lib/live.svelte';
-	import { openNewSession, openSessionEditor } from '$lib/features/session/editor.svelte';
-	import { buildDay } from '$lib/features/history/domain';
+	import {
+		openNewSession,
+		openSessionEditor,
+		type EditorRequest,
+		type NewSessionPrefill,
+		type NewSessionRequest,
+	} from '$lib/features/session/editor.svelte';
+	import { addSessionPrefill, buildDay, slotAt } from '$lib/features/history/domain';
 	import { searchSessions } from '$lib/features/search/search';
 	import { formatClock } from '$lib/components/trail';
 	import MatchText from '$lib/features/search/MatchText.svelte';
@@ -107,6 +113,11 @@
 	const projects = live(() => db.project.toArray(), []);
 	const query = $derived(page.url.searchParams.get('q') ?? '');
 	const selectedId = $derived(page.url.searchParams.get('session'));
+	let draft = $state.raw<NewSessionRequest | null>(null);
+	let editorHeading: HTMLHeadingElement | undefined = $state();
+	const editorRequest: EditorRequest | null = $derived(
+		draft ?? (selectedId ? { mode: 'edit', sessionId: selectedId } : null),
+	);
 	const selectedTypes = $derived(page.url.searchParams.getAll('type'));
 	let typeChipStates = $state<Record<string, boolean>>({});
 	let clearingFilters = false;
@@ -175,6 +186,7 @@
 		await goto(resolve(`/history?${params.toString()}`), { keepFocus: true, noScroll: true });
 	}
 	async function selectSession(id: string) {
+		draft = null;
 		if (!desktop) {
 			openSessionEditor(id);
 			return;
@@ -193,6 +205,7 @@
 	const selectedDay: Day = $derived(
 		urlDay && /^\d{4}-\d{2}-\d{2}$/.test(urlDay) && dayBoundsValid(urlDay) ? urlDay : today,
 	);
+	const sessions = $derived(data.current.sessions.filter((session) => session.deleted_at === null));
 	function dayBoundsValid(day: string): boolean {
 		try {
 			dayBounds(day, data.current.zone);
@@ -205,7 +218,7 @@
 		buildDay(
 			selectedDay,
 			data.current.zone,
-			data.current.sessions.filter((s) => s.deleted_at === null),
+			sessions,
 			data.current.items.filter((i) => i.deleted_at === null),
 			data.current.types.filter((t) => t.deleted_at === null),
 			data.current.places.filter((p) => p.deleted_at === null),
@@ -216,6 +229,7 @@
 			now,
 		),
 	);
+	const hasSessions = $derived(model.segments.length > 0);
 	const pendingIds = $derived(
 		new Set(
 			data.current.outbox.flatMap((entry) =>
@@ -264,12 +278,38 @@
 	async function selectDay(day: string) {
 		await goto(resolve(day === today ? '/history' : `/history?day=${day}`));
 	}
-	function addEmptySession() {
-		const start = dayBounds(selectedDay, data.current.zone).start + 9 * 60 * 60_000;
-		openNewSession({ start_at: start, end_at: start + 60 * 60_000 });
+	async function openAdd(prefill: NewSessionPrefill, event?: MouseEvent) {
+		const invoker = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+		if (!desktop) {
+			draft = null;
+			openNewSession(prefill, invoker);
+			return;
+		}
+		const request: NewSessionRequest = { mode: 'new', prefill, invoker };
+		draft = request;
+		if (selectedId) void clearSelectedSession();
+		await tick();
+		if (draft === request) editorHeading?.focus();
 	}
-	function addGap(gap: { start: number; end: number }) {
-		openNewSession({ start_at: gap.start, end_at: gap.end });
+	function addFromHeader(event: MouseEvent) {
+		void openAdd(addSessionPrefill(sessions, selectedDay, data.current.zone, Date.now()), event);
+	}
+	function addGap(gap: { start: number; end: number }, event: MouseEvent) {
+		void openAdd({ start_at: gap.start, end_at: gap.end }, event);
+	}
+	function addAt(at: number) {
+		const prefill = slotAt(sessions, selectedDay, data.current.zone, at, Date.now());
+		if (prefill) void openAdd(prefill);
+	}
+	async function closeEditor(request: EditorRequest) {
+		if (editorRequest !== request) return;
+		if (request.mode === 'edit') {
+			await clearSelectedSession();
+			return;
+		}
+		draft = null;
+		await tick();
+		if (!editorRequest && request.invoker?.isConnected) request.invoker.focus();
 	}
 	async function useDeviceZone() {
 		const existing = await db.setting.get('reporting_tz');
@@ -435,6 +475,7 @@
 						onclick={() => goto(resolve(`/history/review?day=${selectedDay}`))}
 						>Review {dayOpenIssues}</Button
 					>{/if}
+				<Button variant="secondary" size="sm" onclick={addFromHeader}>Add session</Button>
 			</header>
 			{#if data.current.zone !== deviceZone}
 				<div class="zone-banner">
@@ -450,20 +491,16 @@
 				dayEnd={model.dayEnd}
 				segments={model.segments}
 				ticks={model.ticks}
-				{now}
 				onselect={selectSession}
+				onaddat={hasSessions ? addAt : undefined}
 			/>
 			<p class="totals">
 				{shortDuration(model.totals.work)} work, {shortDuration(model.totals.other)} other
 			</p>
-			{#if rows.some((row) => row.kind === 'session')}
+			{#if hasSessions}
 				<TrailList {rows} onselect={selectSession} onaddgap={addGap} />
 			{:else}
-				<EmptyState
-					message="No sessions on this day."
-					actionLabel="Add session"
-					onaction={addEmptySession}
-				/>
+				<EmptyState message="No sessions on this day." />
 			{/if}
 		{/if}
 	</div>
@@ -473,15 +510,20 @@
 			class="editor-pane"
 			aria-label="Session editor"
 		>
-			{#if selectedId}
+			{#if editorRequest}
 				<div class="editor-heading">
-					<h2>Edit session</h2>
-					<Button variant="quiet" size="sm" onclick={clearSelectedSession}>Close</Button>
+					<h2 tabindex="-1" bind:this={editorHeading}>
+						{editorRequest.mode === 'new' ? 'Add session' : 'Edit session'}
+					</h2>
+					<Button
+						variant="quiet"
+						size="sm"
+						onclick={() => editorRequest && void closeEditor(editorRequest)}>Close</Button
+					>
 				</div>
-				<SessionEditor
-					request={{ mode: 'edit', sessionId: selectedId }}
-					onclose={clearSelectedSession}
-				/>
+				{#key editorRequest}
+					<SessionEditor request={editorRequest} onclose={(active) => void closeEditor(active)} />
+				{/key}
 			{:else}<p>Select a session to see its details.</p>{/if}
 		</aside>{/if}
 </section>

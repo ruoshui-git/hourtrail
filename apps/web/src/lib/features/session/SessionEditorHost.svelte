@@ -12,10 +12,12 @@
 	<Sheet
 		open={true}
 		title={request.mode === 'new' ? 'Add session' : 'Edit session'}
-		onclose={() => sessionEditor.close()}
+		onclose={() => {
+			if (request) void sessionEditor.close(request);
+		}}
 	>
 		{#key request}
-			<SessionEditor {request} onclose={() => sessionEditor.close()} />
+			<SessionEditor {request} onclose={(active) => void sessionEditor.close(active)} />
 		{/key}
 	</Sheet>
 {/if}

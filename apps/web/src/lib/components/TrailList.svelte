@@ -9,7 +9,7 @@
 	}: {
 		rows: TrailRow[];
 		onselect?: (id: string) => void;
-		onaddgap?: (gap: { start: number; end: number }) => void;
+		onaddgap?: (gap: { start: number; end: number }, event: MouseEvent) => void;
 	} = $props();
 </script>
 
@@ -20,7 +20,7 @@
 				<GapRow
 					durationLabel={row.durationLabel}
 					rangeLabel={row.rangeLabel}
-					onadd={() => onaddgap?.({ start: row.start, end: row.end })}
+					onadd={(event) => onaddgap?.({ start: row.start, end: row.end }, event)}
 				/>
 			{:else}
 				<button

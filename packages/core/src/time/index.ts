@@ -127,6 +127,22 @@ export function toLocalDateTime(instant: number, tz: string): string {
 		.toString({ smallestUnit: 'minute' });
 }
 
+/** Floor to a wall-clock quarter, retaining the offset within a repeated hour. */
+export function floorToQuarterHour(instant: number, tz: string): number {
+	const zoned = Temporal.Instant.fromEpochMilliseconds(instant).toZonedDateTimeISO(tz);
+	const rounded = zoned.round({
+		smallestUnit: 'minute',
+		roundingIncrement: 15,
+		roundingMode: 'floor',
+	});
+	if (rounded.epochMilliseconds <= instant) return rounded.epochMilliseconds;
+	// A forward transition off the quarter can skip the rounded wall time. Resume just before it.
+	const transition = zoned.add({ nanoseconds: 1 }).getTimeZoneTransition('previous');
+	return transition
+		? floorToQuarterHour(transition.epochMilliseconds - 1, tz)
+		: rounded.epochMilliseconds;
+}
+
 export function elapsedMs(startAt: number, now: number): number {
 	return Math.max(0, now - startAt);
 }

@@ -76,6 +76,30 @@
 			/>
 		</div>
 		<div class="sample">
+			<p class="caption">History ribbon with Add on free time</p>
+			<DayRibbon
+				dayStart={midnight}
+				dayEnd={midnight + 24 * HOUR}
+				{segments}
+				{ticks}
+				{now}
+				onselect={noop}
+				onaddat={noop}
+			/>
+		</div>
+		<div class="sample">
+			<p class="caption">Editor reference with a draft overlapping a session</p>
+			<DayRibbon
+				dayStart={midnight}
+				dayEnd={midnight + 24 * HOUR}
+				{segments}
+				{ticks}
+				{now}
+				draft={{ start: midnight + 12 * HOUR, end: midnight + 13.5 * HOUR }}
+				interactive={false}
+			/>
+		</div>
+		<div class="sample">
 			<p class="caption">Viewing a past day: no now tick</p>
 			<DayRibbon
 				dayStart={midnight - 24 * HOUR}
