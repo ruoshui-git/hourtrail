@@ -296,37 +296,27 @@ The timeline must remain usable on a small iPhone screen.
 
 ---
 
-## 8. Daily review
+## 8. Reviewing a day
 
-Daily review is a core feature.
+*Amended 2026-12-03 by the owner (docs/project/DECISIONS.md D-010, D-011): the separate Daily review workflow, with its marking and finishing, is replaced by problems shown in place, and History gains a calendar.*
 
-Its purpose is to help users reconstruct their day and improve the accuracy of historical records.
+The purpose is to help users reconstruct their day and keep historical records accurate. History is where a day is reviewed: its timeline shows the sessions and the gaps, and any session can be corrected or added there.
 
-### Review checks
+### Getting to a day
 
-Identify potential issues such as:
+Users should be able to step to the previous or next day, and to jump to any past day from a month calendar that shows which days have sessions. The day controls stay in fixed positions.
 
-- Unusually long unfinished sessions.
-- Sessions missing descriptions.
+### Problems shown in place
+
+Flag real problems on the session they concern, in History's timeline and in the session editor, with the fix at hand:
+
+- Unusually long unfinished sessions, or more than one running.
 - Unknown or unresolved locations.
 - Overlapping records.
-- Incomplete or suspicious timestamps.
-- Unusually long gaps that the user may wish to review.
+- Suspicious timestamps.
+- Sync conflicts between devices.
 
-Time gaps should be presented neutrally. The application must not assume that all unrecorded time represents missing work.
-
-### Review workflow
-
-Users should be able to:
-
-- Open any day's review.
-- See all sessions and relevant warnings.
-- Correct records in place.
-- Add historical sessions.
-- Mark an issue as reviewed or dismiss it.
-- Finish the review without completing every item.
-
-The app may highlight the previous day when opened, but daily review must not obstruct ordinary Start/Stop operations.
+Missing notes and gaps are not flagged; the timeline already shows gaps neutrally. The application must not assume that all unrecorded time represents missing work. Nothing here may obstruct ordinary Start/Stop operations.
 
 ---
 
@@ -381,7 +371,7 @@ If a location is not recognized, optionally prompt the user to:
 
 The prompt must not block Start/Stop.
 
-Unresolved locations should appear in daily review.
+Unresolved locations are flagged on their sessions in History.
 
 ### Location management
 
@@ -503,7 +493,7 @@ Core offline functionality includes:
 - Resuming existing work items.
 - Creating and editing records.
 - Accessing previously cached history.
-- Daily review.
+- Reviewing a day in History.
 - Accessing saved locations.
 - Viewing locally available reports.
 
@@ -619,7 +609,7 @@ The application should have simple navigation covering:
 4. **Reports** — Statistics and exports.
 5. **Settings** — Activity types, locations, reminders, cloud sync, privacy, and backup.
 
-Daily review may be incorporated into Home or History rather than requiring a separate navigation destination.
+Reviewing a day happens in History; there is no separate review destination (amended 2026-12-03, D-011).
 
 ### Desktop experience
 

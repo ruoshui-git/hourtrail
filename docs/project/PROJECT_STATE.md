@@ -4,20 +4,22 @@ Updated 2026-12-03. Root keeps this current after every milestone, merge or hand
 
 ## Current milestone
 
-**Milestone 6: pinning and past sessions** (owner feedback, 2026-12-03). Built, reviewed (M6C on the contracts, M6R on the code), fixed and gated; merged to `main` at `f1e1941`. CI green and staging deployed; production deployed 2026-12-03 from `f1e1941` (Worker version 124fb4c2, no migrations; `/api/health` 200, unauthenticated `/api/sync/pull` 401, new UI strings present in the production bundles). Contracts v1.2 (D-008, D-009).
+**Milestone 7: choosing a day and problems in place** (owner feedback, 2026-12-03). Plan approved (month grid; inline problems only). Contracts v1.3 (C-7..C-11) written; contract review M7C next, then a Codex orchestrator builds DAY and PROB slices.
 
 Requirements:
 
-- **PIN-1** The item page's Pinned switch saves at once on every device (it used to save only on blur, which iOS Safari does not fire for a tapped switch), with a toast and Undo.
-- **PIN-2** Pin and unpin from the row menu on Home and Items (D-004).
-- **PIN-3** A new pin goes to the end of Pinned; Home and Items share one order (C-1).
-- **PIN-4** Move up and Move down reorder pinned items, one transaction, one Undo (D-005).
-- **HIST-1** History's day header always has Add session, prefilled per C-4.
-- **HIST-2** The session editor shows the This day reference in Add and Edit (D-006, C-5).
-- **HIST-3** Tapping History's empty ribbon opens Add session fitted to the free space (C-3, C-4).
-- **HIST-4** On desktop, Add session opens in History's right-hand pane.
+- **DAY-1** History's day header keeps Previous day and Next day fixed at its two ends; Next day is disabled on today, nothing appears or moves when the day changes, and Today leaves the header (D-010, C-9).
+- **DAY-2** Tapping the day title opens "Choose a day": a month calendar (DayPicker) with days that have sessions marked, future days blocked, month steps and a Today button; picking a day shows it (C-7, C-8, C-9).
+- **DAY-3** The calendar works fully by keyboard and screen reader (APG date picker grid, C-8).
+- **PROB-1** Daily review is removed: Home's Yesterday row, History's Review button, the review page (old links redirect), Mark reviewed, Dismiss and Finish; the No note, Untitled and gap checks are dropped; stored review records stay untouched (D-011, C-10, C-11).
+- **PROB-2** History's trail rows show a session's problems as a caution line in words (C-11).
+- **PROB-3** The session editor shows the session's stored problems with their fix, including Keep current value / Use other value for a sync conflict (C-11).
 
-Exit gate: `pnpm check`, build, full E2E (Chromium and WebKit iPhone) green on the integration head; new E2E for PIN and HIST; screenshots of the changed screens at 390×844 and 1280×800, light and dark; independent review; staging verified; then production (D-003).
+Exit gate: `pnpm check`, build, full E2E (Chromium and WebKit iPhone) green on the integration head; new E2E for DAY and PROB; screenshots of History (header, Choose a day, a row with a problem) and the editor with a conflict at 390×844 and 1280×800, light and dark; independent review; staging verified; then production (D-003).
+
+## Previous milestone
+
+**Milestone 6: pinning and past sessions.** Merged to `main` at `f1e1941`, production deployed 2026-12-03 (Worker version 124fb4c2). Requirements PIN-1..4 and HIST-1..4; contracts C-1..C-6 (v1.2, D-008, D-009).
 
 ## Baseline on `main` (Milestone 6, gate on `0d1ab22`)
 
@@ -31,4 +33,5 @@ Root-verified 2026-12-03: `pnpm check` green, unit tests core 447, web 342, work
 
 ## Next
 
-1. Fold in owner feedback on Milestone 6.
+1. Milestone 7: contract review M7C, then delegate the build.
+2. Fold in owner feedback on Milestones 6 and 7.

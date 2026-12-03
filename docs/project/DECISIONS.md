@@ -51,3 +51,18 @@ Each entry records the decision, the reason, the rejected alternatives and who a
 - CONTRACTS v1.2: the header prefill's fallback start stays on the selected day when that day is full up to midnight (M6R-03); changing History's day clears a desktop Add draft (M6R-04).
 - **Declined (M6R-06):** dedicated tokens for the ribbon draft's outline width and stacking; the draft reuses `--ht-focus-width` and `--ht-z-nav` inside an isolated track, which renders as specified.
 - **Approved by:** root.
+
+## D-010: Choosing a day in History (2026-12-03)
+
+- History's day header keeps Previous day and Next day as icon buttons pinned to its two ends, so they never move when the date changes, and Next day is disabled (not removed) on today. Today leaves the header. Tapping the day's title opens a month calendar (`DayPicker`) in a sheet that marks days with sessions, blocks future days, steps by month and has a Today button; picking a day shows it.
+- **Why:** the owner kept tapping Previous day to go back, and the conditional Today button shifted the row so taps landed on Today.
+- **Rejected:** the native date picker (cannot show which days have sessions).
+- **Approved by:** owner (month grid).
+
+## D-011: Daily review becomes inline problems (2026-12-03)
+
+- Daily review is removed: Home's "Yesterday: N things to check" row, History's Review button, the `/history/review` page (old links redirect to that day in History), Mark reviewed, Dismiss and Finish review. The No note, Untitled and long-gap checks are dropped.
+- Real problems stay visible where the session is: overlap, running longer than `long_session_min`, more than one running, place not confirmed, suspect times (over 16 h, in the future, `clock_suspect`, end before start) and unresolved sync conflicts. History's trail rows show them as a caution line in words; the session editor shows them with their fix, including Keep current value / Use other value for a conflict.
+- Existing `review_mark` and `day_review` records stay in the schema, sync and backups, unused by the UI; no migration.
+- **Why:** the owner marked everything reviewed without reading it; the timeline in History already shows the day. This amends PRD §8, which the owner approved.
+- **Approved by:** owner (inline problems only).

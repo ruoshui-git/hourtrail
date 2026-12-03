@@ -1,6 +1,6 @@
 # Contracts
 
-**Frozen.** Change only through a root-approved amendment plus a decision. Version 1.2 (2026-12-03, Milestone 6; v1.0 amended after review M6C (D-008), v1.1 after review M6R (D-009); see REVIEW_FINDINGS.md).
+**Frozen.** Change only through a root-approved amendment plus a decision. Version 1.3 (2026-12-03). C-1..C-6: Milestone 6 (v1.0 amended after review M6C (D-008), v1.1 after review M6R (D-009)). C-7..C-11: Milestone 7 (D-010, D-011), added in v1.3. See REVIEW_FINDINGS.md.
 
 ## C-1 Pins (`packages/core/src/pins.ts`, exported from `@hourtrail/core`)
 
@@ -74,3 +74,67 @@ Props: `{ start: number | null; end: number | null; running: boolean; typeId: st
 - Every Add action on History's day view (header button, GapRow Add, ribbon tap) goes through one opener with a prefill. On phones it opens the global Add session sheet; at desktop width it replaces the right pane's request with the new draft and moves focus to the pane heading "Add session".
 - Each new request starts a fresh editor (no fields carried from the previous draft). Save and Close clear the draft and return focus to the invoking control when it still exists. Selecting a session replaces the draft with that session's editor. Changing the selected day clears the draft (v1.2, M6R-04).
 - On an empty day the header's Add session is the only Add action (the empty state keeps its message without its own button).
+
+## C-7 Month grid (`packages/core/src/time`, exported from `@hourtrail/core`)
+
+Pure civil-date arithmetic on `Day` strings (`YYYY-MM-DD`), no zone.
+
+- `monthOf(day: Day): string` returns `YYYY-MM`. `addMonths(month: string, n: number): string`.
+- `monthGrid(month: string, weekStartsOn: 1 | 2 | 3 | 4 | 5 | 6 | 7): (Day | null)[][]`: the month's weeks, each exactly 7 cells, first column = `weekStartsOn` (ISO: 1 Monday … 7 Sunday, the same numbering as `weekStart` and the synced `week_start` setting). Cells outside the month are `null`; the grid has 4–6 rows and no trailing all-null row.
+- `isoWeekday(day: Day): 1..7`.
+
+## C-8 `DayPicker` (`apps/web/src/lib/components/DayPicker.svelte`, new shared component)
+
+```ts
+selected: Day; // the day History shows
+latest: Day; // today in reporting_tz; later days cannot be chosen
+weekStartsOn: 1 | 2 | 3 | 4 | 5 | 6 | 7; // the synced week_start setting
+marked?: ReadonlySet<Day>; // days with at least one session slice
+onselect: (day: Day) => void;
+```
+
+- Content only (no overlay of its own); History renders it inside a `Sheet` titled "Choose a day". The Sheet owns focus trap and return.
+- Layout per DESIGN_SYSTEM "DayPicker": month header with "Previous month" and "Next month" icon buttons at its two ends and the month name ("December 2026", `Intl`, no zone) between them; weekday initials row; the grid; a "Today" secondary button below. It opens on `selected`'s month. "Next month" is disabled on `latest`'s month; earlier months have no limit.
+- Accessibility follows the WAI-ARIA APG date picker dialog grid: `role="grid"` labelled by the month name, rows of `gridcell`s, one `button` per day with a roving `tabindex` (exactly one day is tabbable: the focused day, initially `selected`). Arrow keys move ±1 / ±7 days, Home/End to the week's first/last cell, PageUp/PageDown by month (same day, clamped to the month's last day), crossing months as needed; focus never lands on a day after `latest` (moves clamp to `latest`). Enter or Space (or a click) on a day calls `onselect(day)`. Each day button's accessible name is the full date ("Wednesday, December 2, 2026"), plus ", has sessions" when marked; `aria-selected="true"` on `selected`'s cell; `aria-current="date"` on `latest`. Days after `latest` render `aria-disabled="true"`, are not in the arrow-key path and ignore activation. The month name is in a polite live region so month changes are announced.
+- "Today" calls `onselect(latest)`.
+
+## C-9 History day header (`apps/web/src/routes/(app)/history/+page.svelte`)
+
+- One row, a three-column grid `[--ht-target] [1fr] [--ht-target]`: `IconButton` "Previous day" (ChevronLeft) at the start, the `h1` in the middle, `IconButton` "Next day" (ChevronRight) at the end. The `h1` contains one button showing the day title (unchanged format) and a ChevronDown icon; its accessible name is "{day title}, choose a day", `aria-haspopup="dialog"`. The title ellipsizes instead of pushing the arrows. Next day is `disabled` on today; neither arrow ever disappears or moves. There is no Today button in the header and no Review button.
+- Add session stays in the header after the day row (wrapping to its own line at narrow widths), with the C-4/C-6 behavior unchanged.
+- The title button opens a `Sheet` "Choose a day" with `DayPicker` (`selected` = selected day, `latest` = today in `reporting_tz`, `weekStartsOn` = `week_start`, `marked` = `sessionDays(...)` computed only while the sheet is open). Choosing a day closes the sheet, calls the existing `selectDay`, and returns focus to the title button. Choosing the current day just closes it.
+- `sessionDays(sessions, tz, now): Set<Day>` in `features/history/domain.ts`: the `reporting_tz` days of every non-empty slice of every non-deleted session (running sessions through `now`).
+
+## C-10 Session problems (`packages/core/src/review/index.ts`, exported from `@hourtrail/core`)
+
+Replaces `review`, `ReviewIssue`, `ReviewInput` and `openIssueCount`, which are removed. Keep `reviewMarkId` and the `review_mark` / `day_review` schemas (sync and backup still carry the records).
+
+```ts
+export type SessionProblem =
+  | { kind: 'running-long'; elapsed_ms: number }
+  | { kind: 'two-running'; other_ids: string[] }
+  | { kind: 'place' }
+  | { kind: 'overlap'; other_id: string; start: number; end: number }
+  | { kind: 'suspect-time'; reasons: ('over-16h' | 'future' | 'clock' | 'end-before-start')[] }
+  | { kind: 'conflict'; conflict_id: string; field: string };
+export type ProblemInput = {
+  sessions: RecordOf<'session'>[];
+  conflicts: RecordOf<'conflict'>[];
+  long_session_min: number;
+  now: number;
+};
+export function sessionProblems(input: ProblemInput): Map<string, SessionProblem[]>;
+```
+
+- Considers non-deleted sessions only; a session with no problems has no entry. Rules match the old review checks of the same kind: `running-long` when `end_at === null` and `now − start_at > long_session_min` minutes; `two-running` on every running session when more than one runs; `place` when `place_state` is `unresolved`, `ambiguous` or `suggested`; `overlap` once per overlapping pair on both sessions (from `findOverlaps` over all non-deleted sessions, with the pair's overlap range); `suspect-time` with every reason that applies (elapsed > 16 h, `start_at > now`, `flags.clock_suspect`, `end_at < start_at`); `conflict` for each conflict with `entity === 'session'`, `deleted_at === null`, `resolved_at === null` whose record is a non-deleted session.
+- Each list is ordered `running-long`, `two-running`, `place`, `overlap`, `suspect-time`, `conflict`, then by `other_id` / `conflict_id`.
+- Dropped: untitled, no note, long gaps. `note_prompt` and `long_gap_min` keep their other uses (GapRows still use `long_gap_min`).
+
+## C-11 Showing problems (web)
+
+- **Wording** lives in one web module, `apps/web/src/lib/features/session/problems.ts` (with `conflictWording` moved there from `features/review/domain.ts`, which is deleted). Short labels: overlap "Overlaps {other item name, or 'an untitled session'}"; running-long "Running for {11h 20m}"; two-running "Another session is running"; place "Place not confirmed"; suspect-time "Check times"; conflict "Changed on two devices".
+- **History trail rows.** `TrailRow` (session) gains `attention?: string`. `buildDay` takes the problems map and sets `attention` to the first label, plus ", and {n} more" when there are more. `TrailList` shows it as its own line under the meta line: a `TriangleAlert` icon (`--ht-icon-sm`, `caution`) and the words in `caption`, `caution`, inside the row's button (so the row's accessible name includes it). A cross-midnight session shows it on both days. No other screen marks rows.
+- **Session editor (edit mode).** The existing live `sessionWarnings` banners stay as they are. Below them, the stored problems the live warnings do not cover, each a caution `Banner`: running-long "Running for 11h 20m."; two-running "Another session is running at the same time."; place "Place not confirmed. Choose a place above."; suspect-time with reason `clock` "Recorded while this device's clock was off. Check the times."; conflict: the `conflictWording` sentence ("End time was set on two devices: 7:00 AM here, 7:15 AM on the other device."), followed by two secondary small buttons "Keep current value" and "Use other value" that resolve exactly as the review page did (one `repo.editMany('Resolve conflict', …)`, toast "Kept the current value." / "Used the other value." with Undo). Conflict values are formatted for people: times as the device clock, `work_item_id` as the item name, `type_id` as the type name, `place_id` as the place name, empty as "empty". Problems update live as the record changes; New mode shows none.
+- **Removed:** the `/history/review` page (replaced by a client redirect to `/history?day={day}` when `day` is valid, else `/history`); `ReviewItem` and its gallery entry; Home's "Yesterday" row and its reads of `review_mark`, `day_review` and `note_prompt`; History's Review button and review computation.
+- **Copy:** Home's clock caution becomes "This device's clock is {N} minutes {ahead|behind}. Times recorded now are flagged in History."
+- **Tests:** deleting tests of removed behavior (review page, Mark reviewed, Finish review, the dropped checks, the Home row) is approved by D-011 and must be listed by file in the report; every other assertion stays.

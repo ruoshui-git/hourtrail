@@ -12,7 +12,7 @@ Source of truth for architecture, data model, sync, security and platform limits
 | Backup encryption      | Dumps are encrypted with `age`; the owner keeps the private key in their password manager.                                                                                                                                                        |
 | GitHub                 | You may create two **private** repos under `ruoshui-git` (`hourtrail`, `hourtrail-backups`), push, and configure Actions without asking again.                                                                                                    |
 | Raw GPS                | Raw coordinates stay on the capturing device by default. Named places and each session's assigned place always sync. A Settings toggle turns raw-coordinate sync on.                                                                              |
-| Bare Start             | Home has a Start button that begins an untitled session at once; the work item is named later. Daily review lists sessions still untitled.                                                                                                        |
+| Bare Start             | Home has a Start button that begins an untitled session at once; the work item is named later. History shows them as "Untitled session".                                                                                                          |
 | Visual direction       | "Blaze" (DESIGN_SYSTEM.md).                                                                                                                                                                                                                       |
 | Framework              | Svelte 5, at the owner's preference. Vue offered nothing this app needs that Svelte lacks.                                                                                                                                                        |
 | Default activity types | Four: Work, **Overhead** (work-related time such as meetings that does not count toward work hours), Volunteer, Personal.                                                                                                                         |
@@ -23,7 +23,7 @@ Source of truth for architecture, data model, sync, security and platform limits
 
 ## Architecture
 
-One Cloudflare Worker serves the built PWA as static assets and an API under `/api/*`, backed by one D1 database. All reading, editing, review and reporting run in the browser against a full local replica in IndexedDB; the server is a sync authority, an auth gate and a reminder sender. Nothing else is hosted.
+One Cloudflare Worker serves the built PWA as static assets and an API under `/api/*`, backed by one D1 database. All reading, editing and reporting run in the browser against a full local replica in IndexedDB; the server is a sync authority, an auth gate and a reminder sender. Nothing else is hosted.
 
 | Layer          | Choice                                                                                                                                                                                                                                          | Why                                                                                                                                                                                                                                                                                                                                                          |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -39,7 +39,7 @@ One Cloudflare Worker serves the built PWA as static assets and an API under `/a
 | Scheduled work | One Cron Trigger, every 5 minutes                                                                                                                                                                                                               | Forgotten-session reminders.                                                                                                                                                                                                                                                                                                                                 |
 | Tests          | Vitest (unit; `fake-indexeddb` for the repository layer; `@testing-library/svelte` for components), `svelte-check` for types, `@cloudflare/vitest-plugin` for the Worker against local D1, Playwright with Chromium and a WebKit iPhone profile | Browsers `chromium-1254` and `webkit-2388` are already in `~/.cache/ms-playwright`; match the Playwright version or run `playwright install`.                                                                                                                                                                                                                |
 
-Shared logic lives in `packages/core` as pure functions with no browser or Worker APIs: schemas, ids, time, mutation apply and merge, review rules, report aggregation, place matching, backup format, CSV. Both the web app and the Worker import it. Keep everything that can be pure in there; it is where correctness is tested.
+Shared logic lives in `packages/core` as pure functions with no browser or Worker APIs: schemas, ids, time, mutation apply and merge, session problem rules, report aggregation, place matching, backup format, CSV. Both the web app and the Worker import it. Keep everything that can be pure in there; it is where correctness is tested.
 
 ### Repository layout
 
@@ -154,7 +154,7 @@ Rows with unsent changes carry a small hollow dot, which is how "saved locally" 
 ### Cross-device cases
 
 - Two running sessions after a sync (both devices started offline): keep both; Home shows "Two sessions are running" with one-tap resolutions (stop the earlier one when the later began; stop one now; keep both).
-- Both devices stop the same session: rule 1 applies to `end_at`; the conflict appears in Daily review with "Use 7:00 AM instead".
+- Both devices stop the same session: rule 1 applies to `end_at`; the conflict appears in that session's editor with "Keep current value" and "Use other value", and its History row says "Changed on two devices".
 
 ## Authentication and security
 
@@ -171,7 +171,7 @@ Rows with unsent changes carry a small hollow dot, which is how "saved locally" 
 - `POST /api/account/erase` (signed in, account key re-entered) deletes all cloud records; the app offers to wipe the device as well. Export is the backup file (see Backup, restore, recovery). Refined 2026-11-13 (task 3.7): it checks the key like enrol (constant time, the same lockout), then in one D1 batch deletes every row of `records`, `sync_batches`, `link_codes`, `push_subscriptions`, `reminder_state` and `devices`, and every `meta` row except `auth_lockout`. Every device, the caller included, is therefore signed out at its next request. Devices keep their local data unless the caller chose to wipe its own.
 - Secrets live only in Wrangler secrets and GitHub Actions secrets. Nothing secret goes in the repo or the frontend bundle. Delegate briefs never contain secrets.
 
-## Places, reminders, review
+## Places, reminders, session problems
 
 ### Place capture and recognition
 
@@ -184,7 +184,7 @@ With `d` the distance from the fix to a place's centre and `a` the fix's reporte
 - Exactly one possible place and it is sure: assign it (`set`).
 - Exactly one possible place, not sure: `suggested`; show "Near 第1寺院?" with one-tap confirm.
 - Two or more possible: `ambiguous`; offer the candidates nearest first.
-- None: `unresolved`; a non-blocking prompt offers Name this place, Choose a place, Leave unnamed (`dismissed`, no review issue) or Later (stays in Daily review).
+- None: `unresolved`; a non-blocking prompt offers Name this place, Choose a place, Leave unnamed (`dismissed`, not flagged) or Later (the session shows "Place not confirmed" in History).
 
 Wording never claims more than the data supports: "Near 第1寺院 (±35 m)". Privacy controls: capture on/off per device, remove coordinates from a session, `sync_raw_gps`, and "Delete raw coordinates from the cloud" when that toggle is turned off. How (2026-11-13, task 3.7): with `sync_raw_gps` on, captures are written as synced `session_fix` records through the repo, and turning it on converts this device's `local_fix` rows into `session_fix` records. With it off, captures go to `local_fix` only. "Delete raw coordinates from the cloud" first copies every `session_fix` into this device's `local_fix`, then, for each `session_fix`, queues a patch setting `lat`, `lng` and `accuracy_m` to 0 followed by a `delete`. A tombstone keeps its data, so without the scrub the coordinates would stay in the cloud. Nightly dumps taken earlier still contain them until pruned. With raw sync off, an unrecognised place can only be named on the device that captured it; say so in the Settings text.
 
@@ -200,23 +200,20 @@ The cron handler, every five minutes, reads running sessions, both settings, typ
 - Whenever the app opens with a session running past the threshold, the same sheet appears once. That is the fallback when push is unavailable.
 - Permission is requested only from a button in Settings. Limits to state in the UI: iPhone push works only for the Home Screen app, the session must have synced for the server to know about it, and delivery is best effort.
 
-### Daily review
+### Session problems (replaces Daily review, 2026-12-03, D-011)
 
-`core/review(day, data) → issues[]`, each with a deterministic `issue_key`:
+`core/sessionProblems({ sessions, conflicts, long_session_min, now }) → Map<session id, problems>` (CONTRACTS C-10):
 
-| Key                   | Condition                                                                    | Wording is neutral, for example         |
-| --------------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
-| `running-long:<id>`   | Running longer than `long_session_min`                                       | "Running for 11h 20m"                   |
-| `two-running`         | More than one running session                                                |                                         |
-| `untitled:<id>`       | No work item                                                                 | "Untitled session, 9:00–10:15 AM"       |
-| `no-note:<id>`        | No note, session ≥ 15 min, type covered by `note_prompt`                     | "No note"                               |
-| `place:<id>`          | `place_state` is `unresolved`, `ambiguous` or `suggested`                    | "Place not recognised"                  |
-| `overlap:<idA>:<idB>` | Two sessions overlap                                                         | "Overlaps Building Maintenance by 20m"  |
-| `suspect-time:<id>`   | Longer than 16 h, starts in the future, `clock_suspect`, or end before start |                                         |
-| `gap:<day>:<start>`   | Gap of at least `long_gap_min` between the day's first and last session      | "1h 30m not recorded, 11:30 AM–1:00 PM" |
-| `conflict:<id>`       | Unresolved sync conflict                                                     | "End time was set on two devices"       |
+| Kind           | Condition                                                                    | Row label in History            |
+| -------------- | ---------------------------------------------------------------------------- | ------------------------------- |
+| `running-long` | Running longer than `long_session_min`                                       | "Running for 11h 20m"           |
+| `two-running`  | More than one running session                                                | "Another session is running"    |
+| `place`        | `place_state` is `unresolved`, `ambiguous` or `suggested`                    | "Place not confirmed"           |
+| `overlap`      | Two sessions overlap                                                         | "Overlaps Building Maintenance" |
+| `suspect-time` | Longer than 16 h, starts in the future, `clock_suspect`, or end before start | "Check times"                   |
+| `conflict`     | Unresolved sync conflict on the session                                      | "Changed on two devices"        |
 
-Each issue offers the fix in place plus Mark reviewed and Dismiss (stored as `review_mark`). "Finish review" stores a `day_review` whether or not issues remain. Home shows one quiet row ("Yesterday: 3 things to check") and never a modal.
+History's trail rows show the label as a caution line; the session editor shows each problem with its fix (CONTRACTS C-11). There is nothing to mark or finish. The `review_mark` and `day_review` tables remain in the schema, sync and backups but are no longer written by the UI.
 
 ### Session tools
 
