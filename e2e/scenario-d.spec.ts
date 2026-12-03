@@ -11,6 +11,7 @@ async function localDateTime(page: Page, timestamp: number) {
 
 test('Scenario D: yesterday entries show in History totals without changing today', async ({
 	page,
+	isMobile,
 }) => {
 	await page.clock.install({ time: new Date('2026-11-12T10:30:00-05:00') });
 	await seed(page, 'idle');
@@ -29,6 +30,9 @@ test('Scenario D: yesterday entries show in History totals without changing toda
 	await page.goto(`/history?day=${day}`);
 	await dismissInstallHint(page);
 	const gapAdds = page.getByRole('button', { name: 'Add', exact: true });
+	const editor = isMobile
+		? page.getByRole('dialog', { name: 'Add session' })
+		: page.getByRole('complementary', { name: 'Session editor' });
 	await expect(gapAdds.first()).toBeVisible();
 	await gapAdds.first().click();
 	await expect(page.getByRole('heading', { name: 'Add session' })).toBeVisible();
@@ -41,10 +45,7 @@ test('Scenario D: yesterday entries show in History totals without changing toda
 	await page.getByLabel('Start').fill(await localDateTime(page, yesterdayStart));
 	await page.getByLabel('End').fill(await localDateTime(page, yesterdayStart + 60 * 60_000));
 	await page.getByLabel('Choose work item').selectOption(inventory.id);
-	await page
-		.getByRole('dialog', { name: 'Add session' })
-		.getByRole('button', { name: 'Add session' })
-		.click();
+	await editor.getByRole('button', { name: 'Add session' }).click();
 	await expect(page.getByRole('heading', { name: 'Add session' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Add', exact: true }).last().click();
 	await expect(page.getByRole('heading', { name: 'Add session' })).toBeVisible();
@@ -52,10 +53,7 @@ test('Scenario D: yesterday entries show in History totals without changing toda
 	await page.getByLabel('End').fill(await localDateTime(page, yesterdayStart + 3 * 60 * 60_000));
 	await page.getByLabel('Choose work item').selectOption(sink.id);
 	await page.getByLabel('Activity type').selectOption(volunteer.id);
-	await page
-		.getByRole('dialog', { name: 'Add session' })
-		.getByRole('button', { name: 'Add session' })
-		.click();
+	await editor.getByRole('button', { name: 'Add session' }).click();
 	await expect(page.locator('button.session').filter({ hasText: inventory.name })).toBeVisible();
 	await expect(page.getByRole('button', { name: /2:00 PM 3:00 PM 修复洗手台/ })).toBeVisible();
 	await expect(page.locator('.totals')).toHaveText('1h 00m work, 4h 29m other');
