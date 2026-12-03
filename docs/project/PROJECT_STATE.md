@@ -4,15 +4,18 @@ Updated 2026-12-03. Root keeps this current after every milestone, merge or hand
 
 ## Current milestone
 
-**Milestone 6: pinning and past sessions** (owner feedback, 2026-12-03). Plan drafted, waiting for owner approval. No delegates running.
+**Milestone 6: pinning and past sessions** (owner feedback, 2026-12-03). Plan approved (D-004 to D-007); contracts v1.0 in `CONTRACTS.md`, under independent review before delegation.
 
-Proposed requirements (final wording after approval):
+Requirements:
 
-- **PIN-1** Pinning a work item saves at once on every device (today the item page's Pinned switch saves only on blur, which iOS Safari does not fire for a tapped switch), with a toast and Undo.
-- **PIN-2** Pin and unpin are reachable from the work item rows on Home and Items, not only from the item page.
-- **PIN-3** A newly pinned item goes to the end of Pinned.
-- **HIST-1** History offers Add session on every day, including days that already have sessions, prefilled to fit that day.
-- **HIST-2** While adding a session, the editor shows the timeline of the day being added to, with the new session drawn on it, and updates when the date changes.
+- **PIN-1** The item page's Pinned switch saves at once on every device (it used to save only on blur, which iOS Safari does not fire for a tapped switch), with a toast and Undo.
+- **PIN-2** Pin and unpin from the row menu on Home and Items (D-004).
+- **PIN-3** A new pin goes to the end of Pinned; Home and Items share one order (C-1).
+- **PIN-4** Move up and Move down reorder pinned items, one transaction, one Undo (D-005).
+- **HIST-1** History's day header always has Add session, prefilled per C-4.
+- **HIST-2** The session editor shows the This day reference in Add and Edit (D-006, C-5).
+- **HIST-3** Tapping History's empty ribbon opens Add session fitted to the free space (C-3, C-4).
+- **HIST-4** On desktop, Add session opens in History's right-hand pane.
 
 Exit gate: `pnpm check`, build, full E2E (Chromium and WebKit iPhone) green on the integration head; new E2E for PIN and HIST; screenshots of the changed screens at 390×844 and 1280×800, light and dark; independent review; staging verified; then production (D-003).
 
