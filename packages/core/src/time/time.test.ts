@@ -6,6 +6,7 @@ import {
 	dayOf,
 	daysBetween,
 	elapsedMs,
+	floorToQuarterHour,
 	isValidDay,
 	isValidZone,
 	monthBounds,
@@ -32,6 +33,19 @@ const local = (value: string, tz: string) => {
 	if (!parsed.ok) throw new Error(`Invalid test date: ${value}`);
 	return parsed.instant;
 };
+
+describe('floorToQuarterHour', () => {
+	it.each([
+		['2026-11-01T05:37:21.654Z', 'America/New_York', '2026-11-01T05:30:00Z'],
+		['2026-11-01T06:37:21.654Z', 'America/New_York', '2026-11-01T06:30:00Z'],
+		['2026-03-08T07:04:59.999Z', 'America/New_York', '2026-03-08T07:00:00Z'],
+		['2026-11-01T06:30:00Z', 'America/New_York', '2026-11-01T06:30:00Z'],
+		['1900-01-01T12:08:02Z', 'Europe/Paris', '1900-01-01T12:05:39Z'],
+		['1972-01-07T00:44:30Z', 'Africa/Monrovia', '1972-01-07T00:29:30Z'],
+	])('floors %s in %s to %s', (source, tz, expected) => {
+		expect(floorToQuarterHour(at(source), tz)).toBe(at(expected));
+	});
+});
 
 describe('calendar arithmetic', () => {
 	it.each([

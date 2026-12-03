@@ -10,7 +10,12 @@
 		parseLocalDateTime,
 		toLocalDateTime,
 	} from '@hourtrail/core';
-	import { openSessionEditor, type EditorRequest } from './editor.svelte';
+	import {
+		openSessionEditor,
+		resolveEditorTime,
+		validateEditorTimes,
+		type EditorRequest,
+	} from './editor.svelte';
 	import { db, repo } from '$lib/db/app';
 	import { live } from '$lib/live.svelte';
 	import Field from '$lib/components/Field.svelte';
@@ -20,13 +25,15 @@
 	import Banner from '$lib/components/Banner.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { showToast } from '$lib/components/toasts.svelte';
-	import { sessionTimePatch, sessionWarnings, validateSessionTimes } from './validate';
+	import { sessionTimePatch, sessionWarnings } from './validate';
 	import { placeLabel } from '@hourtrail/core';
 	import { deleteSessionCoordinates } from '$lib/features/location/capture';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { applySessionPlan, findAdjacentCompatibleSession } from './tools';
+	import DayReference from './DayReference.svelte';
 
-	let { request, onclose }: { request: EditorRequest; onclose: () => void } = $props();
+	let { request, onclose }: { request: EditorRequest; onclose: (request: EditorRequest) => void } =
+		$props();
 	const sessionId = $derived(request.mode === 'edit' ? request.sessionId : null);
 	const sessions = live(() => db.session.toArray(), []);
 	const items = live(() => db.work_item.toArray(), []);
@@ -47,6 +54,8 @@
 	let typeId = $state(NEW_WORK_ITEM_TYPE_ID);
 	let startValue = $state('');
 	let endValue = $state('');
+	let startEdited = $state(false);
+	let endEdited = $state(false);
 	let note = $state('');
 	let itemSearch = $state('');
 	let saved = $state(false);
@@ -83,7 +92,7 @@
 					? ''
 					: toLocalDateTime(request.prefill.start_at, zone);
 			endValue =
-				request.prefill.end_at === undefined ? '' : toLocalDateTime(request.prefill.end_at, zone);
+				request.prefill.end_at == null ? '' : toLocalDateTime(request.prefill.end_at, zone);
 			note = '';
 		}
 	});
@@ -106,8 +115,28 @@
 	const allowRunning = $derived(
 		request.mode === 'edit' && session !== undefined && session.end_at === null,
 	);
+	const exactStart = $derived(
+		request.mode === 'new'
+			? startEdited
+				? undefined
+				: request.prefill.start_at
+			: session && startValue === toLocalDateTime(session.start_at, zone)
+				? session.start_at
+				: undefined,
+	);
+	const exactEnd = $derived(
+		request.mode === 'new'
+			? endEdited
+				? undefined
+				: (request.prefill.end_at ?? undefined)
+			: session?.end_at != null && endValue === toLocalDateTime(session.end_at, zone)
+				? session.end_at
+				: undefined,
+	);
+	const startTime = $derived(resolveEditorTime(startValue, zone, exactStart));
+	const endTime = $derived(resolveEditorTime(endValue, zone, exactEnd));
 	const timeCheck = $derived(
-		startValue ? validateSessionTimes(startValue, endValue, zone, allowRunning) : null,
+		startValue ? validateEditorTimes(startTime, endTime, zone, allowRunning) : null,
 	);
 	const duration = $derived(
 		timeCheck?.ok ? sessionMinutes(timeCheck.start, timeCheck.end ?? Date.now()) : null,
@@ -252,7 +281,8 @@
 	}
 	async function addSession() {
 		refreshValidation();
-		if (!timeCheck?.ok || !startValue || (endValue === '' && request.mode === 'new')) return;
+		if (busy || !timeCheck?.ok || !startValue || !endValue) return;
+		const activeRequest = request;
 		busy = true;
 		try {
 			const created = await repo.create('session', {
@@ -271,7 +301,7 @@
 				origin_device_id: await repo.deviceId(),
 			});
 			void created;
-			onclose();
+			onclose(activeRequest);
 		} catch {
 			error = 'Could not add this session. Your entry is still here; try again.';
 		} finally {
@@ -280,8 +310,9 @@
 	}
 	async function deleteSession() {
 		if (!session) return;
+		const activeRequest = request;
 		const undo = await repo.remove('session', session.id);
-		onclose();
+		onclose(activeRequest);
 		showToast({ message: 'Session deleted', undo: () => repo.undo(undo) });
 	}
 	$effect(() => {
@@ -353,9 +384,13 @@
 			{#snippet children(props)}<input
 					{...props}
 					type="datetime-local"
-					bind:value={startValue}
+					value={startValue}
 					onblur={() => void saveField('start')}
-					oninput={refreshValidation}
+					oninput={(event) => {
+						startEdited = true;
+						startValue = event.currentTarget.value;
+						refreshValidation();
+					}}
 				/>{/snippet}
 		</Field>
 		<Field
@@ -370,14 +405,26 @@
 			{#snippet children(props)}<input
 					{...props}
 					type="datetime-local"
-					bind:value={endValue}
+					value={endValue}
 					onblur={() => void saveField('end')}
-					oninput={refreshValidation}
+					oninput={(event) => {
+						endEdited = true;
+						endValue = event.currentTarget.value;
+						refreshValidation();
+					}}
 				/>{/snippet}
 		</Field>
 		<p class="duration">
 			Duration: {duration === null ? '—' : durationLabel(duration)}
 		</p>
+		<DayReference
+			start={startTime.parsed.ok ? startTime.parsed.instant : null}
+			end={endTime.parsed.ok ? endTime.parsed.instant : null}
+			running={allowRunning && !endValue}
+			{typeId}
+			excludeId={sessionId ?? undefined}
+			label={request.mode === 'new' ? 'New session' : 'This session'}
+		/>
 		<Field label="Note" id="session-note">
 			{#snippet children(props)}<div>
 					<TextArea {...props} bind:value={note} rows={3} placeholder="Add a note" />

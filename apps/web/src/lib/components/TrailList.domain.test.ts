@@ -74,13 +74,16 @@ describe('TrailList', () => {
 		expect(screen.getByText('Continued from yesterday')).toBeTruthy();
 	});
 
-	it('calls onaddgap with the gap bounds', async () => {
+	it('calls onaddgap with the gap bounds and the invoking control', async () => {
 		const onaddgap = vi.fn();
-		const { container } = render(TrailList, { rows, onaddgap });
+		const recordAdd = (bounds: { start: number; end: number }, event: MouseEvent) =>
+			onaddgap(bounds, event.currentTarget);
+		const { container } = render(TrailList, { rows, onaddgap: recordAdd });
 		const gap = container.querySelector('.gap') as HTMLElement;
-		await fireEvent.click(within(gap).getByRole('button', { name: 'Add' }));
+		const button = within(gap).getByRole('button', { name: 'Add' });
+		await fireEvent.click(button);
 		expect(onaddgap).toHaveBeenCalledOnce();
-		expect(onaddgap).toHaveBeenCalledWith({ start: 1_000, end: 5_400_000 });
+		expect(onaddgap).toHaveBeenCalledWith({ start: 1_000, end: 5_400_000 }, button);
 	});
 
 	it('calls onselect with the session id', async () => {

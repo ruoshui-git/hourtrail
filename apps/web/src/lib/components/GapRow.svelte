@@ -5,7 +5,7 @@
 		durationLabel,
 		rangeLabel,
 		onadd,
-	}: { durationLabel: string; rangeLabel: string; onadd: () => void } = $props();
+	}: { durationLabel: string; rangeLabel: string; onadd: (event: MouseEvent) => void } = $props();
 </script>
 
 <div class="gap">
