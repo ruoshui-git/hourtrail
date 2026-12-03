@@ -12,6 +12,7 @@
 		DEFAULT_ACTIVITY_TYPES,
 		MAX_MATCH_ACCURACY_M,
 		placeLabel,
+		orderPinned,
 	} from '@hourtrail/core';
 	import type { RecordOf } from '@hourtrail/core';
 	import {
@@ -48,6 +49,8 @@
 	import { defaultReminderEnd, shouldPromptReminder } from '$lib/features/reminders/domain';
 	import DateTimeInput from '$lib/components/DateTimeInput.svelte';
 	import { onMount } from 'svelte';
+	import { changePin } from '$lib/features/pins/toast';
+	import { pinRowFocus } from '$lib/features/pins/focus.svelte';
 
 	type Session = RecordOf<'session'>;
 	type WorkItem = RecordOf<'work_item'>;
@@ -217,17 +220,12 @@
 		today.current.dayReviews.some((entry) => entry.id === yesterday),
 	);
 	const allItems = $derived(today.current.items);
-	const pinned = $derived(
-		allItems
-			.filter(
-				(item) => item.deleted_at === null && item.archived_at === null && item.pinned_at !== null,
-			)
-			.sort((a, b) => a.pin_sort - b.pin_sort),
-	);
+	const pinned = $derived(orderPinned(allItems));
+	const pinFocus = pinRowFocus(() => allItems);
 	// Recent leaves out pinned items and the item already running on the panel.
 	const recent = $derived(
 		selectRecentItems(
-			allItems,
+			allItems.filter((item) => item.archived_at === null),
 			allSessions,
 			new Set([
 				...pinned.map((item) => item.id),
@@ -839,34 +837,51 @@
 		{/if}
 	</section>
 	<aside class="item-lists">
-		{#if pinned.length}<section>
-				<h2>Pinned</h2>
-				{#each pinned as item (item.id)}{@const type =
+		{#if pinned.length || pinFocus.holds('home-pinned')}<section aria-labelledby="home-pinned">
+				<h2 id="home-pinned" tabindex="-1" onblur={() => pinFocus.release('home-pinned')}>
+					Pinned
+				</h2>
+				{#each pinned as item, index (item.id)}{@const type =
 						today.current.types.find((row) => row.id === item.type_id) ??
-						DEFAULT_ACTIVITY_TYPES.find((row) => row.id === item.type_id)}{#if type}<WorkItemRow
-							name={item.name}
-							typeName={type.name}
-							typeColor={type.color}
-							pinned
-							pending={pendingKeys.has(`work_item:${item.id}`)}
-							disabled={busy}
-							onstart={() => startItem(item.id)}
-							onopen={() => itemName(item)}
-						/>{/if}{/each}
+						DEFAULT_ACTIVITY_TYPES.find((row) => row.id === item.type_id)}{#if type}
+						<div data-pin-row={item.id}>
+							<WorkItemRow
+								name={item.name}
+								typeName={type.name}
+								typeColor={type.color}
+								pinned
+								pending={pendingKeys.has(`work_item:${item.id}`)}
+								disabled={busy}
+								onstart={() => startItem(item.id)}
+								onopen={() => itemName(item)}
+								onpin={(value) => pinFocus.change(item.id, value, 'home-pinned')}
+								onmove={(direction) => changePin(item.id, { direction })}
+								canMoveUp={index > 0}
+								canMoveDown={index < pinned.length - 1}
+							/>
+						</div>
+					{/if}{/each}
 			</section>{/if}
-		{#if recent.length}<section>
-				<h2>Recent</h2>
+		{#if recent.length || pinFocus.holds('home-recent')}<section aria-labelledby="home-recent">
+				<h2 id="home-recent" tabindex="-1" onblur={() => pinFocus.release('home-recent')}>
+					Recent
+				</h2>
 				{#each recent as item (item.id)}{@const type =
 						today.current.types.find((row) => row.id === item.type_id) ??
-						DEFAULT_ACTIVITY_TYPES.find((row) => row.id === item.type_id)}{#if type}<WorkItemRow
-							name={item.name}
-							typeName={type.name}
-							typeColor={type.color}
-							pending={pendingKeys.has(`work_item:${item.id}`)}
-							disabled={busy}
-							onstart={() => startItem(item.id)}
-							onopen={() => itemName(item)}
-						/>{/if}{/each}
+						DEFAULT_ACTIVITY_TYPES.find((row) => row.id === item.type_id)}{#if type}
+						<div data-pin-row={item.id}>
+							<WorkItemRow
+								name={item.name}
+								typeName={type.name}
+								typeColor={type.color}
+								pending={pendingKeys.has(`work_item:${item.id}`)}
+								disabled={busy}
+								onstart={() => startItem(item.id)}
+								onopen={() => itemName(item)}
+								onpin={(value) => pinFocus.change(item.id, value, 'home-recent')}
+							/>
+						</div>
+					{/if}{/each}
 			</section>{/if}
 	</aside>
 </div>

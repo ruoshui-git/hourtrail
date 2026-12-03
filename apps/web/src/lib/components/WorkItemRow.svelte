@@ -1,8 +1,10 @@
 <script lang="ts">
 	import type { BlazeKey } from '@hourtrail/core';
-	import { Ellipsis, Pin, Play } from '@lucide/svelte';
+	import { ArrowDown, ArrowUp, Ellipsis, Pin, PinOff, Play } from '@lucide/svelte';
 	import Blaze from './Blaze.svelte';
 	import IconButton from './IconButton.svelte';
+	import Menu from './Menu.svelte';
+	import type { MenuItem } from './Menu.svelte';
 
 	/** Press and hold for this long to open details instead of starting. */
 	const LONG_PRESS_MS = 500;
@@ -17,6 +19,10 @@
 		disabled = false,
 		onstart,
 		onopen,
+		onpin,
+		onmove,
+		canMoveUp = false,
+		canMoveDown = false,
 	}: {
 		name: string;
 		typeColor: BlazeKey;
@@ -27,6 +33,10 @@
 		disabled?: boolean;
 		onstart: () => void;
 		onopen: () => void;
+		onpin?: (pinned: boolean) => void;
+		onmove?: (direction: -1 | 1) => void;
+		canMoveUp?: boolean;
+		canMoveDown?: boolean;
 	} = $props();
 
 	let pressTimer: ReturnType<typeof setTimeout> | undefined;
@@ -58,6 +68,26 @@
 	}
 
 	const label = $derived(projectName ? `${typeName}, ${projectName}` : typeName);
+	const actions = $derived.by(() => {
+		const pin = onpin;
+		const move = onmove;
+		if (!pin) return [];
+		const items: MenuItem[] = [
+			{
+				label: pinned ? 'Unpin from Home' : 'Pin to Home',
+				icon: pinned ? PinOff : Pin,
+				onselect: () => pin(!pinned),
+			},
+		];
+		if (move) {
+			items.push(
+				{ label: 'Move up', icon: ArrowUp, disabled: !canMoveUp, onselect: () => move(-1) },
+				{ label: 'Move down', icon: ArrowDown, disabled: !canMoveDown, onselect: () => move(1) },
+			);
+		}
+		items.push({ label: 'Details', onselect: () => onopen() });
+		return items;
+	});
 </script>
 
 <div class="row">
@@ -85,7 +115,11 @@
 		{/if}
 	</button>
 	<IconButton label={`Start ${name}`} icon={Play} {disabled} onclick={() => onstart()} />
-	<IconButton label={`Details for ${name}`} icon={Ellipsis} onclick={() => onopen()} />
+	{#if onpin}
+		<Menu label={`Actions for ${name}`} items={actions} />
+	{:else}
+		<IconButton label={`Details for ${name}`} icon={Ellipsis} onclick={() => onopen()} />
+	{/if}
 </div>
 
 <style>

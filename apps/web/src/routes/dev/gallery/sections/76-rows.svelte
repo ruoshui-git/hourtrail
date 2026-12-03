@@ -16,6 +16,9 @@
 				pinned
 				onstart={noop}
 				onopen={noop}
+				onpin={noop}
+				onmove={noop}
+				canMoveDown
 			/>
 			<WorkItemRow
 				name="修复洗手台"
@@ -24,6 +27,7 @@
 				pending
 				onstart={noop}
 				onopen={noop}
+				onpin={noop}
 			/>
 			<WorkItemRow
 				name="Quarterly volunteer coordination and event preparation"

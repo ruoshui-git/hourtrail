@@ -20,10 +20,10 @@ describe('WorkItemRow gestures', () => {
 		expect(onopen).not.toHaveBeenCalled();
 	});
 
-	it('opens details on a long press and does not start for that gesture', async () => {
+	it.each([false, true])('opens details on a long press (actions menu: %s)', async (useMenu) => {
 		const onstart = vi.fn();
 		const onopen = vi.fn();
-		render(WorkItemRow, { ...props, onstart, onopen });
+		render(WorkItemRow, { ...props, onstart, onopen, onpin: useMenu ? vi.fn() : undefined });
 		const body = screen.getByRole('button', { name: /^修复洗手台/ });
 		await fireEvent.pointerDown(body);
 		vi.advanceTimersByTime(499);

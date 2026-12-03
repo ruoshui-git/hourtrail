@@ -20,6 +20,7 @@
 	import { formatMinutes } from '$lib/format';
 	import { WORK_TYPE_ID } from '@hourtrail/core';
 	import { validateProjectName } from '$lib/features/projects/domain';
+	import { changePin } from '$lib/features/pins/toast';
 	let now = $state(Date.now());
 	const timer = setInterval(() => (now = Date.now()), 30_000);
 	onDestroy(() => clearInterval(timer));
@@ -49,7 +50,8 @@
 	let projectId = $state('');
 	let projectName = $state('');
 	let projectError = $state('');
-	let pinned = $state(false);
+	const pinned = $derived(data.current.item?.pinned_at != null);
+	let pinBusy = $state(false);
 	let initialized = $state(false);
 	let saved = $state(false);
 	let confirmDelete = $state(false);
@@ -60,7 +62,6 @@
 			description = item.description;
 			typeId = item.type_id;
 			projectId = item.project_id ?? '';
-			pinned = item.pinned_at !== null;
 			initialized = true;
 		}
 	});
@@ -88,12 +89,20 @@
 			description,
 			type_id: typeId,
 			project_id: nextProjectId,
-			pinned_at: pinned ? (item.pinned_at ?? Date.now()) : null,
-			pin_sort: pinned ? item.pin_sort : 0,
 		});
 		saved = true;
 		showToast({ message: 'Saved' });
 		setTimeout(() => (saved = false), 1800);
+	}
+	async function setPinned(value: boolean) {
+		const item = data.current.item;
+		if (!item || pinBusy) return;
+		pinBusy = true;
+		try {
+			await changePin(item.id, { pinned: value });
+		} finally {
+			pinBusy = false;
+		}
 	}
 	async function archive() {
 		const item = data.current.item;
@@ -130,45 +139,54 @@
 		<h1>{data.current.item.name}</h1>
 		{#if saved}<p role="status">Saved</p>{/if}
 	</header>
-	<div class="fields" onfocusout={fieldBlur} onchange={fieldBlur}>
-		<Field label="Name"
-			>{#snippet children({ id })}<TextInput {id} bind:value={name} />{/snippet}</Field
-		>
-		<Field label="Description"
-			>{#snippet children({ id })}<TextArea {id} bind:value={description} />{/snippet}</Field
-		>
-		<Field label="Activity type"
-			>{#snippet children({ id })}<Select
-					{id}
-					bind:value={typeId}
-					options={data.current.types.map((x) => ({ value: x.id, label: x.name }))}
-				/>{/snippet}</Field
-		>
-		<Field label="Project"
-			>{#snippet children({ id })}<Select
-					{id}
-					bind:value={projectId}
-					options={[
-						{ value: '', label: 'No project' },
-						...data.current.projects
-							.filter((x) => !x.archived_at)
-							.map((x) => ({ value: x.id, label: x.name })),
-						...data.current.projects
-							.filter((x) => x.archived_at && x.id === data.current.item?.project_id)
-							.map((x) => ({ value: x.id, label: `${x.name} (archived)` })),
-						{ value: '__new__', label: 'New project…' },
-					]}
-				/>{/snippet}</Field
-		>
-		{#if projectId === '__new__'}<Field label="New project name" error={projectError}
-				>{#snippet children({ id, describedBy, invalid })}<TextInput
+	<div class="fields">
+		<div class="edit-fields" onfocusout={fieldBlur} onchange={fieldBlur}>
+			<Field label="Name"
+				>{#snippet children({ id })}<TextInput {id} bind:value={name} />{/snippet}</Field
+			>
+			<Field label="Description"
+				>{#snippet children({ id })}<TextArea {id} bind:value={description} />{/snippet}</Field
+			>
+			<Field label="Activity type"
+				>{#snippet children({ id })}<Select
 						{id}
-						bind:value={projectName}
-						{describedBy}
-						{invalid}
+						bind:value={typeId}
+						options={data.current.types.map((x) => ({ value: x.id, label: x.name }))}
 					/>{/snippet}</Field
-			>{/if}
-		<Switch label="Pinned" bind:checked={pinned} />
+			>
+			<Field label="Project"
+				>{#snippet children({ id })}<Select
+						{id}
+						bind:value={projectId}
+						options={[
+							{ value: '', label: 'No project' },
+							...data.current.projects
+								.filter((x) => !x.archived_at)
+								.map((x) => ({ value: x.id, label: x.name })),
+							...data.current.projects
+								.filter((x) => x.archived_at && x.id === data.current.item?.project_id)
+								.map((x) => ({ value: x.id, label: `${x.name} (archived)` })),
+							{ value: '__new__', label: 'New project…' },
+						]}
+					/>{/snippet}</Field
+			>
+			{#if projectId === '__new__'}<Field label="New project name" error={projectError}
+					>{#snippet children({ id, describedBy, invalid })}<TextInput
+							{id}
+							bind:value={projectName}
+							{describedBy}
+							{invalid}
+						/>{/snippet}</Field
+				>{/if}
+		</div>
+		<Switch
+			label="Pinned"
+			bind:checked={() => pinned, () => {}}
+			onchange={setPinned}
+			disabled={pinBusy ||
+				data.current.item.archived_at !== null ||
+				data.current.item.deleted_at !== null}
+		/>
 	</div>
 	<section>
 		<h2>Total time</h2>
@@ -240,9 +258,13 @@
 		font: var(--ht-type-label);
 	}
 
-	.fields {
+	.fields,
+	.edit-fields {
 		display: grid;
 		gap: var(--ht-space-4);
+	}
+
+	.fields {
 		max-width: var(--ht-content-narrow);
 		margin-block: var(--ht-space-5);
 	}
