@@ -57,3 +57,17 @@ Reviewer: codex_ws4 / gpt-6.2-sol high (task cba7755b). Resolved in CONTRACTS v1
 | M7C-12 | Medium | Test cleanup must keep surviving assertions                  | Accepted         | Named carry-overs in C-11                      |
 | M7C-13 | Low    | Month labels can shift by zone; unbounded past               | Accepted         | UTC surrogate; `EARLIEST_DAY`                  |
 | M7C-14 | Low    | Layout, gallery and export details                           | Accepted         | `minmax(0, 1fr)`, wrapping line, gallery       |
+
+## Review M7R: Milestone 7 implementation (`45e393a`)
+
+Reviewer: codex_ws5 / gpt-6.2-sol high (task 3b40737c). Fixes delegated as task 7.4 (`t3/m7-fixes`).
+
+| ID     | Sev    | Finding (short)                                                      | Disposition | Resolution                               |
+| ------ | ------ | -------------------------------------------------------------------- | ----------- | ---------------------------------------- |
+| M7R-01 | High   | Stale editor fields can save a reversed interval after sync          | Accepted    | Reload untouched fields; validate in txn |
+| M7R-02 | High   | Place and clock actions can revive a concurrently deleted session    | Accepted    | `repo.updateIfLive`                      |
+| M7R-03 | Medium | Week-start change while open moves focus to the wrong date           | Accepted    | Focus by date after reflow               |
+| M7R-04 | Medium | Distinct conflict times can share a label (DST fold, year)           | Accepted    | Offset or year when needed               |
+| M7R-05 | Low    | Fallback zone captured in the async query                            | Accepted    | Reactive zone; refresh on resume         |
+| M7R-06 | Low    | Calendar cells under 44 px at 320 px                                 | Accepted    | Grid reclaims sheet inset on narrow      |
+| M7R-07 | Low    | History title truncates on phones ("Thursday, Nove…"; found by root) | Accepted    | Short title below 768 px                 |
