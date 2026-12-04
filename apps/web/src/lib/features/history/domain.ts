@@ -9,7 +9,8 @@ import {
 } from '@hourtrail/core';
 import type { RibbonSegment, TrailRow } from '$lib/components';
 import { formatClock } from '$lib/components/trail';
-import type { RecordOf } from '@hourtrail/core';
+import type { RecordOf, SessionProblem } from '@hourtrail/core';
+import { problemLabel } from '$lib/features/session/problems';
 
 type Session = RecordOf<'session'>;
 type WorkItem = RecordOf<'work_item'>;
@@ -115,8 +116,10 @@ export function buildDay(
 	places: Place[],
 	settings: HistorySettings,
 	now: number,
+	problems?: ReadonlyMap<string, readonly SessionProblem[]>,
 ): DayModel {
 	const { start: dayStart, end: dayEnd } = dayBounds(day, tz);
+	const sessionById = problems && new Map(sessions.map((session) => [session.id, session]));
 	const itemById = new Map(items.map((item) => [item.id, item]));
 	const typeById = new Map(types.map((type) => [type.id, type]));
 	const placeById = new Map(places.map((place) => [place.id, place]));
@@ -150,6 +153,14 @@ export function buildDay(
 		}
 		const item = itemById.get(session.work_item_id ?? '');
 		const place = placeById.get(session.place_id ?? '');
+		const sessionProblems = problems?.get(session.id);
+		const first = sessionProblems?.[0];
+		const overlappingSession =
+			first?.kind === 'overlap' ? sessionById?.get(first.other_id) : undefined;
+		const label =
+			first && problemLabel(first, itemById.get(overlappingSession?.work_item_id ?? '')?.name);
+		const more = (sessionProblems?.length ?? 0) - 1;
+		const attention = label && (more > 0 ? `${label}, and ${more} more` : label);
 		rows.push({
 			kind: 'session',
 			id: session.id,
@@ -161,6 +172,7 @@ export function buildDay(
 			typeColor: type?.color ?? 'lake',
 			placeName: place?.name,
 			note: session.note || undefined,
+			...(attention ? { attention } : {}),
 			durationLabel: duration(slice.minutes, settings.duration_format ?? 'hm'),
 			pending: false,
 			continuesFromPreviousDay: !slice.first,

@@ -1,5 +1,5 @@
 /**
- * Opening the session editor from any screen (Home, History, Review).
+ * Opening the session editor from any screen (Home and History).
  * Contract owned by the orchestrator; task 1.6 implements SessionEditorHost.
  */
 import { tick } from 'svelte';

@@ -93,3 +93,21 @@ describe('TrailList', () => {
 		expect(onselect).toHaveBeenCalledWith('b');
 	});
 });
+
+it('includes a caution line in the session button name only when there is attention text', () => {
+	const attention = 'Overlaps 修复洗手台, and 1 more';
+	render(TrailList, {
+		rows: rows.map((row) =>
+			row.id === 'a' && row.kind === 'session' ? { ...row, attention } : row,
+		),
+	});
+	const flagged = screen.getByRole('button', {
+		name: /库存管理系统开发.*Overlaps 修复洗手台, and 1 more/,
+	});
+	const line = within(flagged).getByText(attention).closest('.attention');
+	expect(line?.previousElementSibling?.textContent).toBe('Work at 第1寺院');
+	expect(line?.querySelector('[aria-hidden="true"] svg')).toBeTruthy();
+	expect(
+		screen.getByRole('button', { name: /Untitled session/ }).querySelector('.attention'),
+	).toBeNull();
+});

@@ -11,7 +11,6 @@ const destinations = [
 	{ name: 'backup', path: '/settings/backup', width: 720 },
 	{ name: 'appearance', path: '/settings/appearance', width: 720 },
 	{ name: 'privacy', path: '/settings/privacy', width: 720 },
-	{ name: 'daily review', path: '/history/review?day=2026-11-11', width: 720 },
 ];
 
 for (const destination of destinations) {
@@ -82,3 +81,16 @@ for (const destination of destinations) {
 		}
 	});
 }
+
+test('a legacy review URL replaces its history entry and opens the requested day', async ({
+	page,
+}) => {
+	await page.clock.setFixedTime(new Date('2026-11-12T10:30:00-05:00'));
+	await page.goto('/dev/seed?scenario=idle');
+	await expect(page.locator('[data-seed-status]')).toHaveText('Seeded idle');
+	await page.goto('/history/review?day=2026-11-11');
+	await expect(page).toHaveURL(/\/history\?day=2026-11-11$/);
+	await expect(page.locator('main h1').first()).toContainText('November 11');
+	await page.goBack();
+	await expect(page).toHaveURL(/\/dev\/seed\?scenario=idle$/);
+});

@@ -17,7 +17,7 @@
 		}}
 	>
 		{#key request}
-			<SessionEditor {request} onclose={(active) => void sessionEditor.close(active)} />
+			<SessionEditor {request} onclose={(active) => sessionEditor.close(active)} />
 		{/key}
 	</Sheet>
 {/if}

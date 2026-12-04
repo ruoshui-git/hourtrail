@@ -4,9 +4,6 @@
 	import {
 		dayBounds,
 		dayOf,
-		addDays,
-		openIssueCount,
-		review,
 		readSetting,
 		WORK_TYPE_ID,
 		DEFAULT_ACTIVITY_TYPES,
@@ -77,13 +74,7 @@
 				items,
 				places,
 				fixes,
-				gapSetting,
-				longSetting,
-				noteSetting,
 				durationSetting,
-				conflicts,
-				marks,
-				dayReviews,
 				outbox,
 				clockRow,
 				authRow,
@@ -94,13 +85,7 @@
 				db.work_item.filter((row) => row.deleted_at === null).toArray(),
 				db.place.filter((row) => row.deleted_at === null).toArray(),
 				db.local_fix.toArray(),
-				db.setting.get('long_gap_min'),
-				db.setting.get('long_session_min'),
-				db.setting.get('note_prompt'),
 				db.setting.get('duration_format'),
-				db.conflict.toArray(),
-				db.review_mark.toArray(),
-				db.day_review.toArray(),
 				db.outbox.toArray(),
 				db.local.get('clock_offset_ms'),
 				db.local.get('auth_device'),
@@ -114,12 +99,6 @@
 				places,
 				fixes,
 				reportingZone: reportingZone ?? null,
-				conflicts,
-				marks,
-				dayReviews,
-				longGap: readSetting('long_gap_min', gapSetting?.value) ?? 60,
-				longSession: readSetting('long_session_min', longSetting?.value) ?? 600,
-				notePrompt: readSetting('note_prompt', noteSetting?.value) ?? 'work',
 				durationFormat: readSetting('duration_format', durationSetting?.value) ?? 'hm',
 				outbox,
 				clockOffsetMs: typeof clockRow?.value === 'number' ? clockRow.value : 0,
@@ -134,16 +113,10 @@
 			places: [],
 			fixes: [],
 			reportingZone: null as string | null,
-			conflicts: [],
-			marks: [],
-			dayReviews: [],
 			outbox: [],
 			clockOffsetMs: 0,
 			syncCursor: undefined,
 			hasSignedIn: false,
-			longGap: 60,
-			longSession: 600,
-			notePrompt: 'work' as const,
 			durationFormat: 'hm' as const,
 		},
 	);
@@ -189,34 +162,6 @@
 	);
 	const totals = $derived(
 		todayTotals(daySessions, today.current.types, currentDay, deviceZone, now),
-	);
-	const yesterday = $derived(addDays(currentDay, -1));
-	const yesterdayIssues = $derived(
-		review(yesterday, {
-			sessions: allSessions,
-			items: today.current.items,
-			types: today.current.types,
-			places: today.current.places,
-			conflicts: today.current.conflicts,
-			marks: today.current.marks,
-			settings: {
-				long_gap_min: today.current.longGap,
-				long_session_min: today.current.longSession,
-				note_prompt: today.current.notePrompt,
-			},
-			tz: deviceZone,
-			now,
-			formatTime: (instant) =>
-				new Intl.DateTimeFormat(undefined, {
-					hour: 'numeric',
-					minute: '2-digit',
-					timeZone: deviceZone,
-				}).format(instant),
-		}),
-	);
-	const yesterdayOpenIssues = $derived(openIssueCount(yesterdayIssues));
-	const yesterdayReviewFinished = $derived(
-		today.current.dayReviews.some((entry) => entry.id === yesterday),
 	);
 	const allItems = $derived(today.current.items);
 	const pinned = $derived(orderPinned(allItems));
@@ -705,7 +650,7 @@
 {#if clockCaution}
 	<Banner
 		tone="caution"
-		message={`This device's clock is ${clockCaution.minutes} minutes ${clockCaution.direction}. Sessions started or stopped now are marked for review.`}
+		message={`This device's clock is ${clockCaution.minutes} minutes ${clockCaution.direction}. Times recorded now are flagged in History.`}
 	/>
 {/if}
 
@@ -829,11 +774,6 @@
 				onselect={(id) => openSessionEditor(id)}
 			/>
 		</section>
-		{#if yesterdayOpenIssues > 0 && !yesterdayReviewFinished}
-			<a class="review-row" href={resolve(`/history/review?day=${yesterday}`)}
-				>Yesterday: {yesterdayOpenIssues} things to check</a
-			>
-		{/if}
 	</section>
 	<aside class="item-lists">
 		{#if pinned.length || pinFocus.holds('home-pinned')}<section aria-labelledby="home-pinned">
@@ -1125,14 +1065,6 @@
 	.status {
 		font: var(--ht-type-body-strong);
 		color: var(--ht-ink-2);
-	}
-
-	.review-row {
-		min-height: var(--ht-target);
-		display: flex;
-		align-items: center;
-		color: var(--ht-ink-2);
-		font: var(--ht-type-label);
 	}
 
 	.home-grid {

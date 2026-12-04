@@ -777,3 +777,124 @@ describe('restoreRecords', () => {
 		expect(await db.local_fix.count()).toBe(0);
 	});
 });
+
+describe('session conflict resolution', () => {
+	async function conflictedSession(field = 'note', other: string | number | null = '修复洗手台') {
+		const { db, repo, at } = fixture();
+		const { session } = await repo.start();
+		await repo.update('session', session.id, { note: '库存管理系统开发' });
+		const conflict = await repo.create('conflict', {
+			entity: 'session',
+			record_id: session.id,
+			field,
+			kept_value: null,
+			other_value: other,
+			kept_device: await repo.deviceId(),
+			other_device: 'other-device',
+			at: 1000,
+			resolved_at: null,
+		});
+		at(2000);
+		return { db, repo, session, conflict, at };
+	}
+
+	it('applies the other value using the live before-image and undoes both edits in one Undo', async () => {
+		const { db, repo, session, conflict, at } = await conflictedSession();
+		const undo = await repo.resolveConflict(conflict.id, true);
+		expect(undo?.mutations).toMatchObject([
+			{
+				entity: 'session',
+				kind: 'patch',
+				fields: { note: { from: '库存管理系统开发', to: '修复洗手台' } },
+			},
+			{ entity: 'conflict', kind: 'patch', fields: { resolved_at: { from: null, to: 2000 } } },
+		]);
+		expect(await db.session.get(session.id)).toMatchObject({ note: '修复洗手台' });
+		expect(await db.conflict.get(conflict.id)).toMatchObject({ resolved_at: 2000 });
+		at(3000);
+		await repo.undo(undo!);
+		expect(await db.session.get(session.id)).toMatchObject({ note: '库存管理系统开发' });
+		expect(await db.conflict.get(conflict.id)).toMatchObject({ resolved_at: null });
+		await assertReplay(db);
+	});
+
+	it('keeps the live value and enqueues one write when two resolutions race', async () => {
+		const { db, repo, session, conflict } = await conflictedSession();
+		const count = await db.outbox.count();
+		const [kept, repeated] = await Promise.all([
+			repo.resolveConflict(conflict.id, false),
+			repo.resolveConflict(conflict.id, true),
+		]);
+		expect(kept?.mutations).toMatchObject([{ entity: 'conflict' }]);
+		expect(repeated).toBeNull();
+		expect(await db.outbox.count()).toBe(count + 1);
+		expect(await db.session.get(session.id)).toMatchObject({ note: '库存管理系统开发' });
+		expect(await db.conflict.get(conflict.id)).toMatchObject({ resolved_at: 2000 });
+	});
+
+	it('uses a delete mutation for deleted_at and restores the session and conflict in one Undo', async () => {
+		const { db, repo, session, conflict, at } = await conflictedSession('deleted_at', 999);
+		const undo = await repo.resolveConflict(conflict.id, true);
+		expect(undo?.mutations).toMatchObject([
+			{ entity: 'session', kind: 'delete', record_id: session.id },
+			{ entity: 'conflict', kind: 'patch', record_id: conflict.id },
+		]);
+		expect(await db.session.get(session.id)).toMatchObject({ deleted_at: 2000 });
+		expect(await db.conflict.get(conflict.id)).toMatchObject({ resolved_at: 2000 });
+		at(3000);
+		await repo.undo(undo!);
+		expect(await db.session.get(session.id)).toMatchObject({
+			deleted_at: null,
+			note: '库存管理系统开发',
+		});
+		expect(await db.conflict.get(conflict.id)).toMatchObject({ resolved_at: null });
+		await assertReplay(db);
+	});
+
+	it.each([
+		'resolved',
+		'deleted conflict',
+		'deleted session',
+		'missing conflict',
+		'missing session',
+		'unrelated entity',
+	])('returns null with zero writes for a %s', async (condition) => {
+		const { db, repo, session, conflict } = await conflictedSession();
+		if (condition === 'resolved') await db.conflict.update(conflict.id, { resolved_at: 1500 });
+		if (condition === 'deleted conflict')
+			await db.conflict.update(conflict.id, { deleted_at: 1500 });
+		if (condition === 'deleted session') await db.session.update(session.id, { deleted_at: 1500 });
+		if (condition === 'missing conflict') await db.conflict.delete(conflict.id);
+		if (condition === 'missing session') await db.session.delete(session.id);
+		if (condition === 'unrelated entity')
+			await db.conflict.update(conflict.id, { entity: 'work_item' });
+		await db.local.delete('device_id');
+		const before = await Promise.all([
+			db.session.toArray(),
+			db.conflict.toArray(),
+			db.outbox.toArray(),
+			db.local.toArray(),
+		]);
+		expect(await repo.resolveConflict(conflict.id, true)).toBeNull();
+		expect(
+			await Promise.all([
+				db.session.toArray(),
+				db.conflict.toArray(),
+				db.outbox.toArray(),
+				db.local.toArray(),
+			]),
+		).toEqual(before);
+	});
+
+	it('rolls back the session and outbox if resolving the conflict fails midway', async () => {
+		const { db, repo, session, conflict } = await conflictedSession();
+		const before = await db.outbox.toArray();
+		db.conflict.hook('updating', () => {
+			throw new Error('could not write');
+		});
+		await expect(repo.resolveConflict(conflict.id, true)).rejects.toThrow('could not write');
+		expect(await db.session.get(session.id)).toMatchObject({ note: '库存管理系统开发' });
+		expect(await db.conflict.get(conflict.id)).toMatchObject({ resolved_at: null });
+		expect(await db.outbox.toArray()).toEqual(before);
+	});
+});
