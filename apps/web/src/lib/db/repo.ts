@@ -77,6 +77,7 @@ export interface Repo {
 			remove: string[];
 		},
 	): Promise<UndoToken>;
+	resolveConflict(conflictId: string, useOther: boolean): Promise<UndoToken | null>;
 	undo(token: UndoToken): Promise<void>;
 }
 
@@ -437,6 +438,30 @@ export function createRepo(
 					await required(entity, id);
 					await write(deleteMutation(entity, id, ctx), ctx, undo);
 				}
+				return undo;
+			}),
+		resolveConflict: (conflictId, useOther) =>
+			transaction(['session'], async (now) => {
+				const conflict = await db.conflict.get(conflictId);
+				if (
+					!conflict ||
+					conflict.entity !== 'session' ||
+					conflict.deleted_at !== null ||
+					conflict.resolved_at !== null
+				)
+					return null;
+				const session = await db.session.get(conflict.record_id);
+				if (!session || session.deleted_at !== null) return null;
+
+				const undo = token('Resolve conflict');
+				const ctx = await context(now);
+				if (useOther) {
+					if (conflict.field === 'deleted_at')
+						await write(deleteMutation('session', session.id, ctx), ctx, undo);
+					else
+						await patch('session', session, { [conflict.field]: conflict.other_value }, ctx, undo);
+				}
+				await patch('conflict', conflict, { resolved_at: now }, ctx, undo);
 				return undo;
 			}),
 		undo: (undo) =>

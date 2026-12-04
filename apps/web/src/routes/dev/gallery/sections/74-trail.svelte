@@ -18,6 +18,7 @@
 			note: '修复洗手台 first\nsecond line hidden',
 			durationLabel: '1h 30m',
 			pending: true,
+			attention: 'Overlaps 修复洗手台, and 1 more',
 		},
 		{
 			kind: 'gap',

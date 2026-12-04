@@ -1,6 +1,7 @@
-import { dayBounds, DEFAULT_ACTIVITY_TYPES, parseLocalDateTime } from '@hourtrail/core';
-import type { RecordOf } from '@hourtrail/core';
+import { dayBounds, DEFAULT_ACTIVITY_TYPES, parseLocalDateTime, splitByDay } from '@hourtrail/core';
+import type { RecordOf, SessionProblem } from '@hourtrail/core';
 import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import { addSessionPrefill, buildDay, slotAt } from './domain';
 import { formatClock } from '$lib/components/trail';
 
@@ -197,5 +198,161 @@ describe('buildDay', () => {
 			bounds.start + 10.5 * HOUR,
 		);
 		expect(hidden.rows.filter((row) => row.kind === 'gap')).toHaveLength(0);
+	});
+});
+
+it('shows a problem on both slices, names its overlapping item, and leaves clean rows alone', () => {
+	const start = dayBounds('2026-11-12', zone).start;
+	const overnight = makeSession(start - HOUR, start + HOUR, 'overnight');
+	const overlap = { ...makeSession(start + 1000, start + HOUR, 'overlap'), work_item_id: 'item' };
+	const clean = makeSession(start + 3 * HOUR, start + 4 * HOUR, 'clean');
+	const item: RecordOf<'work_item'> = {
+		id: 'item',
+		rev: 0,
+		created_at: start,
+		updated_at: start,
+		updated_by: 'test',
+		deleted_at: null,
+		name: '修复洗手台',
+		description: '',
+		type_id: DEFAULT_ACTIVITY_TYPES[0]!.id,
+		project_id: null,
+		place_id: null,
+		pinned_at: null,
+		pin_sort: 0,
+		archived_at: null,
+	};
+	const problems = new Map<string, SessionProblem[]>([
+		[
+			'overnight',
+			[
+				{ kind: 'overlap', other_id: 'overlap', start: start + 1000, end: start + HOUR },
+				{ kind: 'conflict', conflict_id: 'conflict', field: 'end_at' },
+			],
+		],
+	]);
+	const model = (day: string, map?: ReadonlyMap<string, SessionProblem[]>, items = [item]) =>
+		buildDay(
+			day,
+			zone,
+			[overnight, overlap, clean],
+			items,
+			[...DEFAULT_ACTIVITY_TYPES],
+			[],
+			{},
+			start + 5 * HOUR,
+			map,
+		);
+	const attention = 'Overlaps 修复洗手台, and 1 more';
+	expect(model('2026-11-11', problems).rows).toMatchObject([{ id: 'overnight', attention }]);
+	const today = model('2026-11-12', problems).rows;
+	expect(today.find((row) => row.id === 'overnight')).toMatchObject({ attention });
+	expect(today.find((row) => row.id === 'clean')).not.toHaveProperty('attention');
+	expect(model('2026-11-12').rows.find((row) => row.id === 'overnight')).not.toHaveProperty(
+		'attention',
+	);
+	expect(model('2026-11-12', problems, []).rows[0]).toMatchObject({
+		attention: 'Overlaps an untitled session, and 1 more',
+	});
+});
+
+describe('History gaps carried over from review', () => {
+	const day = '2026-11-12';
+	const { start } = dayBounds(day, zone);
+	const at = (hours: number) => start + hours * HOUR;
+	const gapRows = (sessions: RecordOf<'session'>[], now: number, long_gap_min = 60, date = day) =>
+		buildDay(
+			date,
+			zone,
+			sessions,
+			[],
+			[...DEFAULT_ACTIVITY_TYPES],
+			[],
+			{ long_gap_min },
+			now,
+		).rows.filter((row) => row.kind === 'gap');
+
+	it('includes the exact gap threshold and respects a one-millisecond difference', () => {
+		const first = makeSession(at(9), at(10), 'first');
+		const next = makeSession(at(11), at(12), 'next');
+		expect(gapRows([first, next], at(20))).toMatchObject([
+			{ start: at(10), end: at(11), durationLabel: '1h 00m' },
+		]);
+		first.end_at = at(10) + 1;
+		expect(gapRows([first, next], at(20))).toEqual([]);
+		expect(gapRows([first, next], at(20), 30)).toHaveLength(1);
+		expect(gapRows([first], at(20))).toEqual([]);
+	});
+
+	it('measures gaps outside the interval union and uses now for unfinished sessions', () => {
+		const sessions = [
+			makeSession(at(8), at(12), 'outer'),
+			makeSession(at(9), at(10), 'inner'),
+			makeSession(at(13), null, 'running'),
+			makeSession(at(15), at(16), 'later'),
+		];
+		expect(gapRows(sessions, at(14)).map(({ start, end }) => [start, end])).toEqual([
+			[at(12), at(13)],
+			[at(14), at(15)],
+		]);
+		expect(gapRows(sessions, at(16)).map(({ start, end }) => [start, end])).toEqual([
+			[at(12), at(13)],
+		]);
+	});
+
+	it('measures the unrecorded interval between slices on a 25-hour reporting day', () => {
+		const day = '2026-11-01';
+		const { start, end } = dayBounds(day, zone);
+		expect(
+			gapRows(
+				[
+					makeSession(start - HOUR, start + HOUR, 'first'),
+					makeSession(end - HOUR, end + HOUR, 'next'),
+				],
+				end,
+				60,
+				day,
+			),
+		).toMatchObject([{ start: start + HOUR, end: end - HOUR, durationLabel: '23h 00m' }]);
+	});
+
+	it('only emits gaps bounded by slices, containing no recorded time and meeting the threshold', () => {
+		const minute = 60000;
+		const randomSessions = fc.array(
+			fc.record({
+				from: fc.integer({ min: -12 * 60, max: 36 * 60 }),
+				length: fc.option(fc.integer({ min: -60, max: 30 * 60 })),
+				deleted: fc.boolean(),
+			}),
+			{ maxLength: 15 },
+		);
+		fc.assert(
+			fc.property(randomSessions, fc.integer({ min: 1, max: 120 }), (entries, threshold) => {
+				const now = at(20);
+				const sessions = entries.flatMap(({ from, length, deleted }, index) =>
+					deleted
+						? []
+						: [
+								makeSession(
+									start + from * minute,
+									length === null ? null : start + (from + length) * minute,
+									String(index),
+								),
+							],
+				);
+				const slices = sessions
+					.flatMap((session) => splitByDay(session, zone, now))
+					.filter((slice) => slice.day === day);
+				for (const gap of gapRows(sessions, now, threshold)) {
+					expect(gap.end - gap.start).toBeGreaterThanOrEqual(threshold * minute);
+					expect(slices.some((slice) => slice.end === gap.start)).toBe(true);
+					expect(slices.some((slice) => slice.start === gap.end)).toBe(true);
+					expect(slices.some((slice) => slice.end > gap.start && slice.start < gap.end)).toBe(
+						false,
+					);
+				}
+			}),
+			{ numRuns: 500 },
+		);
 	});
 });

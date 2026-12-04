@@ -119,9 +119,20 @@ test('scenario H: a desktop note edit reaches the phone without a duplicate', as
 			});
 		}, id);
 		for (const page of [p, d]) {
-			await page.goto(`/history/review?day=${day}`);
-			await expect(page.getByText(/note was set on two devices/)).toBeVisible();
-			await expect(page.getByRole('button', { name: 'Use other value' })).toBeVisible();
+			await page.goto(`/history?day=${day}`);
+			await page
+				.locator('.trail')
+				.getByRole('button', { name: new RegExp(`H replacement ${suffix}`) })
+				.filter({ hasText: String(conflictP?.kept_value) })
+				.click();
+			const editor = page.getByRole('complementary', { name: 'Session editor' });
+			await expect(
+				editor.getByText(
+					`Note was set on two devices: ${conflictP?.kept_value} here, ${conflictP?.other_value} on the other device.`,
+				),
+			).toBeVisible();
+			await expect(editor.getByRole('button', { name: 'Use other value' })).toBeVisible();
+			await expect(editor.getByRole('button', { name: 'Keep current value' })).toBeVisible();
 		}
 	} finally {
 		await phone.close();

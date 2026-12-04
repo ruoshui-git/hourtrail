@@ -6,6 +6,5 @@ export { default as WorkItemRow } from './WorkItemRow.svelte';
 export { default as SyncBadge } from './SyncBadge.svelte';
 export { default as TabBar } from './TabBar.svelte';
 export { default as Sidebar } from './Sidebar.svelte';
-export { default as ReviewItem } from './ReviewItem.svelte';
 export { DESTINATIONS, type Destination } from './nav';
 export type { RibbonSegment, TrailRow } from './trail';

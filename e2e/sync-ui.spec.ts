@@ -103,7 +103,7 @@ test('shows sync details, pending markers, and the device clock caution', async 
 	await page.reload();
 	await expect(
 		page.getByText(
-			"This device's clock is 3 minutes behind. Sessions started or stopped now are marked for review.",
+			"This device's clock is 3 minutes behind. Times recorded now are flagged in History.",
 		),
 	).toBeVisible();
 	await capture('home-offline-clock-caution');

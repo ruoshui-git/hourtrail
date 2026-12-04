@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { GapRow, ReviewItem, WorkItemRow } from '$lib/components/index.domain';
+	import { GapRow, WorkItemRow } from '$lib/components/index.domain';
 	const noop = () => {};
 </script>
 
@@ -50,37 +50,6 @@
 			<h3>Gap rows</h3>
 			<GapRow durationLabel="1h 30m" rangeLabel="10:30 AM to 12:00 PM" onadd={noop} />
 			<GapRow durationLabel="25m" rangeLabel="4:05 PM to 4:30 PM" onadd={noop} />
-			<h3>Review items</h3>
-			<ReviewItem
-				tone="caution"
-				message="Two sessions overlap at 2:00 PM."
-				detail="Work and Overhead, 1h 00m shared."
-				actions={[
-					{ label: 'Shorten Overhead', onclick: noop },
-					{ label: 'Split at 2:00 PM', onclick: noop },
-				]}
-				onreviewed={noop}
-				ondismiss={noop}
-			/>
-			<ReviewItem
-				message="A session has no place although the others on this day do."
-				onreviewed={noop}
-				ondismiss={noop}
-			/>
-			<ReviewItem
-				message="Two sessions overlap at 2:00 PM."
-				actions={[{ label: 'Split at 2:00 PM', onclick: noop }]}
-				onreviewed={noop}
-				ondismiss={noop}
-				state="reviewed"
-			/>
-			<ReviewItem
-				tone="caution"
-				message="A session runs longer than 12 hours."
-				onreviewed={noop}
-				ondismiss={noop}
-				state="dismissed"
-			/>
 		</div>
 	</div>
 </section>
