@@ -1,6 +1,9 @@
 import { Temporal } from 'temporal-polyfill';
 
 export type Day = string;
+export const EARLIEST_DAY: Day = '1970-01-01';
+
+type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 function plainDay(day: Day): Temporal.PlainDate {
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new RangeError('Invalid calendar day');
@@ -50,8 +53,33 @@ export function daysBetween(from: Day, to: Day): number {
 	return plainDay(from).until(plainDay(to), { largestUnit: 'day' }).days;
 }
 
-export function weekStart(day: Day, weekStartsOn: 1 | 2 | 3 | 4 | 5 | 6 | 7): Day {
-	return addDays(day, -((plainDay(day).dayOfWeek - weekStartsOn + 7) % 7));
+export function isoWeekday(day: Day): IsoWeekday {
+	return plainDay(day).dayOfWeek as IsoWeekday;
+}
+
+export function weekStart(day: Day, weekStartsOn: IsoWeekday): Day {
+	return addDays(day, -((isoWeekday(day) - weekStartsOn + 7) % 7));
+}
+
+export function monthOf(day: Day): string {
+	return plainDay(day).toString().slice(0, 7);
+}
+
+export function addMonths(month: string, n: number): string {
+	if (!Number.isInteger(n)) throw new RangeError('Months must be an integer');
+	return monthOf(plainDay(`${month}-01`).add({ months: n }).toString());
+}
+
+export function monthGrid(month: string, weekStartsOn: IsoWeekday): (Day | null)[][] {
+	const first = plainDay(`${month}-01`);
+	const offset = (first.dayOfWeek - weekStartsOn + 7) % 7;
+	const rows = Math.ceil((offset + first.daysInMonth) / 7);
+	return Array.from({ length: rows }, (_, row) =>
+		Array.from({ length: 7 }, (_, column) => {
+			const day = row * 7 + column - offset + 1;
+			return day < 1 || day > first.daysInMonth ? null : first.with({ day }).toString();
+		}),
+	);
 }
 
 export function monthBounds(day: Day): { first: Day; last: Day } {

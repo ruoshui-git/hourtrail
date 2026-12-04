@@ -78,13 +78,19 @@ test('History navigates days, shows gaps, opens sessions, and splits midnight se
 	await expect(page.getByRole('button', { name: 'Add', exact: true }).first()).toBeEnabled();
 	await page.getByRole('button', { name: 'Previous day' }).click();
 	await expect(page.getByRole('heading', { name: /Wednesday, November 11/i })).toBeVisible();
-	await page.getByRole('button', { name: 'Today' }).click();
+	const openPicker = page.getByRole('button', { name: 'Wednesday, November 11, choose a day' });
+	const chooseToday = page
+		.getByRole('dialog', { name: 'Choose a day' })
+		.getByRole('button', { name: 'Today' });
+	await openPicker.click();
+	await chooseToday.click();
 	await expect(page.getByRole('heading', { name: /Thursday, November 12/i })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Continued from yesterday/ })).toHaveCount(1);
 	await page.getByRole('button', { name: 'Previous day' }).click();
 	await expect(page.getByRole('heading', { name: /Wednesday, November 11/i })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Continues tomorrow/ })).toHaveCount(1);
-	await page.getByRole('button', { name: 'Today' }).click();
+	await openPicker.click();
+	await chooseToday.click();
 	await expect(page.getByRole('heading', { name: /Thursday, November 12/i })).toBeVisible();
 	const session = page.locator('button.session').filter({ hasText: 'Building Maintenance' });
 	await expect(session).toBeVisible();
