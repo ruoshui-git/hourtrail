@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { ChevronDown, ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import { formatMinutes } from '$lib/format';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import {
+		EARLIEST_DAY,
 		addDays,
 		dayOf,
-		dayBounds,
+		isValidDay,
 		readSetting,
 		review,
 		openIssueCount,
@@ -16,7 +18,17 @@
 		parseLocalDateTime,
 		type Day,
 	} from '@hourtrail/core';
-	import { Banner, Button, DayRibbon, EmptyState, FilterChip, TrailList } from '$lib/components';
+	import {
+		Banner,
+		Button,
+		DayPicker,
+		DayRibbon,
+		EmptyState,
+		FilterChip,
+		IconButton,
+		Sheet,
+		TrailList,
+	} from '$lib/components';
 	import { db, repo } from '$lib/db/app';
 	import { live } from '$lib/live.svelte';
 	import {
@@ -27,6 +39,7 @@
 		type NewSessionRequest,
 	} from '$lib/features/session/editor.svelte';
 	import { addSessionPrefill, buildDay, slotAt } from '$lib/features/history/domain';
+	import { sessionDays } from '$lib/features/history/days';
 	import { searchSessions } from '$lib/features/search/search';
 	import { formatClock } from '$lib/components/trail';
 	import MatchText from '$lib/features/search/MatchText.svelte';
@@ -60,6 +73,7 @@
 				types,
 				places,
 				setting,
+				weekStartSetting,
 				outbox,
 				conflicts,
 				marks,
@@ -72,6 +86,7 @@
 				db.activity_type.toArray(),
 				db.place.toArray(),
 				db.setting.get('reporting_tz'),
+				db.setting.get('week_start'),
 				db.outbox.toArray(),
 				db.conflict.toArray(),
 				db.review_mark.toArray(),
@@ -86,6 +101,7 @@
 				types,
 				places,
 				zone: readSetting('reporting_tz', setting?.value) ?? deviceZone,
+				weekStartsOn: readSetting('week_start', weekStartSetting?.value),
 				gap: readSetting('long_gap_min', gap?.value),
 				outbox,
 				conflicts,
@@ -101,6 +117,7 @@
 			types: [],
 			places: [],
 			zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+			weekStartsOn: readSetting('week_start', undefined),
 			gap: 60,
 			outbox: [],
 			conflicts: [],
@@ -203,17 +220,14 @@
 	const urlDay = $derived(page.url.searchParams.get('day'));
 	const today = $derived(dayOf(now, data.current.zone));
 	const selectedDay: Day = $derived(
-		urlDay && /^\d{4}-\d{2}-\d{2}$/.test(urlDay) && dayBoundsValid(urlDay) ? urlDay : today,
+		urlDay && urlDay >= EARLIEST_DAY && urlDay <= today && isValidDay(urlDay) ? urlDay : today,
 	);
 	const sessions = $derived(data.current.sessions.filter((session) => session.deleted_at === null));
-	function dayBoundsValid(day: string): boolean {
-		try {
-			dayBounds(day, data.current.zone);
-			return true;
-		} catch {
-			return false;
-		}
-	}
+	let pickerOpen = $state(false);
+	let dayTitleButton = $state<HTMLButtonElement>();
+	const markedDays = $derived(
+		pickerOpen ? sessionDays(data.current.sessions, data.current.zone, now) : undefined,
+	);
 	const model = $derived.by(() =>
 		buildDay(
 			selectedDay,
@@ -280,8 +294,21 @@
 		void selectedDay;
 		draft = null;
 	});
-	async function selectDay(day: string) {
-		await goto(resolve(day === today ? '/history' : `/history?day=${day}`));
+	async function selectDay(day: Day) {
+		await goto(resolve(day === today ? '/history' : `/history?day=${day}`), { keepFocus: true });
+	}
+	function openDayPicker() {
+		dayTitleButton?.focus({ preventScroll: true });
+		pickerOpen = true;
+	}
+	async function restoreDayTitleFocus() {
+		await tick();
+		if (!pickerOpen && dayTitleButton?.isConnected) dayTitleButton.focus({ preventScroll: true });
+	}
+	async function pickDay(day: Day) {
+		pickerOpen = false;
+		if (day !== selectedDay) await selectDay(day);
+		await restoreDayTitleFocus();
 	}
 	async function openAdd(prefill: NewSessionPrefill, event?: MouseEvent) {
 		const invoker = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
@@ -459,29 +486,55 @@
 			{/if}
 		{:else}
 			<header>
-				<h1>{dayTitle}</h1>
-				<nav aria-label="History day navigation">
-					<Button variant="secondary" size="sm" onclick={() => selectDay(addDays(selectedDay, -1))}
-						>Previous day</Button
-					>
-					{#if !isToday}<Button variant="quiet" size="sm" onclick={() => selectDay(today)}
-							>Today</Button
-						>{/if}
-					<Button
-						variant="secondary"
-						size="sm"
+				<nav class="day-nav" aria-label="History day navigation">
+					<IconButton
+						label="Previous day"
+						icon={ChevronLeft}
+						disabled={selectedDay === EARLIEST_DAY}
+						onclick={() => selectDay(addDays(selectedDay, -1))}
+					/>
+					<h1>
+						<button
+							class="day-title"
+							type="button"
+							aria-label={`${dayTitle}, choose a day`}
+							aria-haspopup="dialog"
+							bind:this={dayTitleButton}
+							onclick={openDayPicker}
+						>
+							<span>{dayTitle}</span><ChevronDown aria-hidden="true" />
+						</button>
+					</h1>
+					<IconButton
+						label="Next day"
+						icon={ChevronRight}
 						disabled={isToday}
-						onclick={() => selectDay(addDays(selectedDay, 1))}>Next day</Button
-					>
+						onclick={() => selectDay(addDays(selectedDay, 1))}
+					/>
 				</nav>
-				{#if dayOpenIssues > 0}<Button
+				<Button variant="secondary" size="sm" onclick={addFromHeader}>Add session</Button>
+			</header>
+			<Sheet bind:open={pickerOpen} title="Choose a day" onclose={restoreDayTitleFocus}>
+				{#if pickerOpen}
+					<DayPicker
+						selected={selectedDay}
+						latest={today}
+						weekStartsOn={data.current.weekStartsOn}
+						marked={markedDays}
+						onselect={pickDay}
+					/>
+				{/if}
+			</Sheet>
+			{#if dayOpenIssues > 0}
+				<div>
+					<Button
 						variant="secondary"
 						size="sm"
 						onclick={() => goto(resolve(`/history/review?day=${selectedDay}`))}
 						>Review {dayOpenIssues}</Button
-					>{/if}
-				<Button variant="secondary" size="sm" onclick={addFromHeader}>Add session</Button>
-			</header>
+					>
+				</div>
+			{/if}
 			{#if data.current.zone !== deviceZone}
 				<div class="zone-banner">
 					<Banner message={`Days are shown in ${data.current.zone}.`} /><Button
@@ -687,21 +740,49 @@
 		flex-wrap: wrap;
 	}
 
-	h1 {
-		margin: 0;
-		font: var(--ht-type-title);
-	}
-
-	nav {
-		display: flex;
-		flex-wrap: wrap;
+	.day-nav {
+		display: grid;
+		grid-template-columns: var(--ht-target) minmax(0, 1fr) var(--ht-target);
 		align-items: center;
-		gap: var(--ht-space-2);
+		flex: 1 1 calc(7 * var(--ht-target));
+		min-width: 0;
 	}
 
-	nav :global(button) {
-		white-space: nowrap;
+	.day-title {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--ht-space-2);
+		width: 100%;
+		min-height: var(--ht-target);
 		padding-inline: var(--ht-space-2);
+		border: 0;
+		border-radius: var(--ht-radius-control);
+		background: transparent;
+	}
+
+	.day-title span {
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.day-title :global(svg) {
+		flex: none;
+		width: var(--ht-icon);
+		height: var(--ht-icon);
+		stroke-width: var(--ht-icon-stroke);
+	}
+
+	@media (hover: hover) {
+		.day-title:hover {
+			background: var(--ht-hover);
+		}
+	}
+
+	.day-title:active {
+		background: var(--ht-pressed);
 	}
 
 	.totals {
