@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { formatMinutes } from '$lib/format';
@@ -90,19 +90,28 @@
 		new Map(conflicts.current.map((conflict) => [conflict.id, conflict])),
 	);
 	const placeProblem = $derived(problems.some((problem) => problem.kind === 'place'));
+	const draftFields = [
+		'start_at',
+		'end_at',
+		'work_item_id',
+		'type_id',
+		'note',
+		'place_id',
+	] as const;
+	type DraftField = (typeof draftFields)[number];
 	let editor: HTMLDivElement | undefined = $state();
 	const noteId = $props.id();
 	let activeId = $state<string | null>(null);
+	let committedSession = $state.raw<RecordOf<'session'> | undefined>();
+	let dirty = $state<Partial<Record<DraftField, boolean>>>({});
 	let itemId = $state<string | null>(null);
 	let typeId = $state(NEW_WORK_ITEM_TYPE_ID);
 	let startValue = $state('');
 	let endValue = $state('');
-	let loadedStart: number | undefined = $state();
-	let loadedEnd: number | undefined = $state();
-	let startEdited = $state(false);
-	let endEdited = $state(false);
+	const startEdited = $derived(dirty.start_at === true);
+	const endEdited = $derived(dirty.end_at === true);
 	let note = $state('');
-	let loadedNote = $state('');
+	let placeId = $state<string | null>(null);
 	let itemSearch = $state('');
 	let saved = $state(false);
 	let coordinatesRemovedMessage = $state(false);
@@ -115,14 +124,18 @@
 	let saveTimer: ReturnType<typeof setTimeout>;
 
 	$effect(() => {
-		if (request.mode === 'edit' && session && activeId !== session.id) {
-			activeId = session.id;
-			itemId = session.work_item_id;
-			typeId = session.type_id;
-			reloadField('start_at', session);
-			reloadField('end_at', session);
-			reloadField('note', session);
-			if (request.focus === 'note') void tick().then(() => focusField('note'));
+		if (request.mode === 'edit' && session) {
+			const current = session;
+			const focusNote = request.focus === 'note';
+			untrack(() => {
+				const opening = activeId !== current.id;
+				if (opening) {
+					activeId = current.id;
+					dirty = {};
+				}
+				refreshCommitted(current);
+				if (opening && focusNote) void tick().then(() => focusField('note'));
+			});
 		} else if (request.mode === 'new' && activeId !== 'new') {
 			activeId = 'new';
 			itemId = request.prefill.work_item_id ?? null;
@@ -153,33 +166,31 @@
 			)
 			.sort((a, b) => a.sort_key - b.sort_key),
 	);
-	const allowRunning = $derived(
-		request.mode === 'edit' && session !== undefined && session.end_at === null,
-	);
-	const exactStart = $derived(
+	const allowRunning = $derived(request.mode === 'edit' && committedSession?.end_at === null);
+	function displayTime(instant: number | null | undefined) {
+		return instant == null ? '' : toLocalDateTime(instant, zone);
+	}
+	function resolveDraftTime(value: string, committed: number | null | undefined) {
+		return resolveEditorTime(
+			value,
+			zone,
+			value === displayTime(committed) ? (committed ?? undefined) : undefined,
+		);
+	}
+	const startTime = $derived(
 		request.mode === 'new'
-			? startEdited
-				? undefined
-				: request.prefill.start_at
-			: !startEdited
-				? loadedStart
-				: session && startValue === toLocalDateTime(session.start_at, zone)
-					? session.start_at
-					: undefined,
+			? resolveEditorTime(startValue, zone, startEdited ? undefined : request.prefill.start_at)
+			: resolveDraftTime(startValue, committedSession?.start_at),
 	);
-	const exactEnd = $derived(
+	const endTime = $derived(
 		request.mode === 'new'
-			? endEdited
-				? undefined
-				: (request.prefill.end_at ?? undefined)
-			: !endEdited
-				? loadedEnd
-				: session?.end_at != null && endValue === toLocalDateTime(session.end_at, zone)
-					? session.end_at
-					: undefined,
+			? resolveEditorTime(
+					endValue,
+					zone,
+					endEdited ? undefined : (request.prefill.end_at ?? undefined),
+				)
+			: resolveDraftTime(endValue, committedSession?.end_at),
 	);
-	const startTime = $derived(resolveEditorTime(startValue, zone, exactStart));
-	const endTime = $derived(resolveEditorTime(endValue, zone, exactEnd));
 	const timeCheck = $derived(
 		startValue || startEdited ? validateEditorTimes(startTime, endTime, zone, allowRunning) : null,
 	);
@@ -274,45 +285,71 @@
 		const displayHour = hour % 12 || 12;
 		return `Clocks went back at this time; using the first ${displayHour}:${minute} ${suffix}.`;
 	}
-	async function saveField(field: 'item' | 'type' | 'start' | 'end' | 'note') {
-		if (request.mode !== 'edit' || !session || busy) return;
-		if ((field === 'start' && !startEdited) || (field === 'end' && !endEdited)) return;
-		const savedStart = startValue;
-		const savedEnd = endValue;
-		const savedNote = note;
-		let changes: Record<string, unknown> = {};
-		if (field === 'item') changes = { work_item_id: itemId };
-		if (field === 'type') changes = { type_id: typeId };
-		if (field === 'note') {
-			if (note === loadedNote) return;
-			changes = { note };
-		}
-		if (field === 'start' || field === 'end') {
-			if (!timeCheck?.ok) return;
-			const times = sessionTimePatch(session, savedStart, savedEnd, timeCheck, zone);
-			if (!startEdited) delete times.start_at;
-			if (!endEdited) {
-				delete times.end_at;
-				delete times.end_tz;
-			}
-			changes = times;
-		}
+	function draftValue(field: DraftField) {
+		return {
+			start_at: startValue,
+			end_at: endValue,
+			work_item_id: itemId,
+			type_id: typeId,
+			note,
+			place_id: placeId,
+		}[field];
+	}
+	async function saveField(field: Exclude<DraftField, 'place_id'>) {
+		if (request.mode !== 'edit' || !session || busy || !dirty[field]) return;
+		const active = request;
+		const id = session.id;
+		const savingTimes = field === 'start_at' || field === 'end_at';
+		const savedStart = startEdited ? startValue : undefined;
+		const savedEnd = endEdited ? endValue : undefined;
+		const fields = savingTimes
+			? (['start_at', 'end_at'] as const).filter((key) => dirty[key])
+			: [field];
+		const drafts = fields.map((key) => [key, draftValue(key)] as const);
+		const value = draftValue(field);
+		let accepted = false;
 		try {
-			if (!Object.keys(changes).length) return;
-			const committed = await repo.update('session', session.id, changes);
+			const undo = await repo.updateIfLive('session', id, (current) => {
+				if (!savingTimes) {
+					accepted = true;
+					return { [field]: value };
+				}
+				// Pair each changed time with the other draft or the latest stored instant.
+				const start = savedStart ?? displayTime(current.start_at);
+				const end = savedEnd ?? displayTime(current.end_at);
+				const check = validateEditorTimes(
+					resolveDraftTime(start, current.start_at),
+					resolveDraftTime(end, current.end_at),
+					zone,
+					current.end_at === null,
+				);
+				if (!check.ok) return null;
+				accepted = true;
+				return sessionTimePatch(current, start, end, check, zone);
+			});
+			const committed = await db.session.get(id);
+			if (request !== active || committed?.deleted_at !== null) return;
 			saveError = '';
-			if (!committed) return;
-			if ('start_at' in changes && startValue === savedStart) reloadField('start_at', committed);
-			if ('end_at' in changes && endValue === savedEnd) reloadField('end_at', committed);
-			if ('note' in changes && note === savedNote) loadedNote = committed.note;
-			flashSaved();
+			if (accepted) {
+				for (const [key, draft] of drafts) {
+					if (draftValue(key) === draft) reloadField(key, committed);
+				}
+			}
+			refreshCommitted(committed);
+			if (undo) flashSaved();
 		} catch {
 			saveError = 'Could not save this change. It is still here; try again.';
 		}
 	}
+	function refreshCommitted(committed: RecordOf<'session'>, resolvedField?: string) {
+		committedSession = committed;
+		for (const field of draftFields) {
+			if (field === resolvedField || !dirty[field]) reloadField(field, committed);
+		}
+	}
 	// A resolution replaces the committed field in the draft. Other fields can still
 	// contain edits the user has not saved (such as the other half of a time range).
-	function reloadField(field: string, committed: RecordOf<'session'>) {
+	function reloadField(field: DraftField, committed: RecordOf<'session'>) {
 		switch (field) {
 			case 'work_item_id':
 				itemId = committed.work_item_id;
@@ -321,19 +358,19 @@
 				typeId = committed.type_id;
 				break;
 			case 'start_at':
-				loadedStart = committed.start_at;
-				startValue = toLocalDateTime(committed.start_at, zone);
-				startEdited = false;
+				startValue = displayTime(committed.start_at);
 				break;
 			case 'end_at':
-				loadedEnd = committed.end_at ?? undefined;
-				endValue = loadedEnd === undefined ? '' : toLocalDateTime(loadedEnd, zone);
-				endEdited = false;
+				endValue = displayTime(committed.end_at);
 				break;
 			case 'note':
-				loadedNote = note = committed.note;
+				note = committed.note;
+				break;
+			case 'place_id':
+				placeId = committed.place_id;
 				break;
 		}
+		dirty[field] = false;
 	}
 	function focusHeading(heading: HTMLElement | null | undefined) {
 		if (!heading) return;
@@ -371,7 +408,7 @@
 			await tick();
 			focusHeading(pane ?? document.querySelector('main h1'));
 		} else if (committed.deleted_at === null && editor?.isConnected) {
-			reloadField(field, committed);
+			refreshCommitted(committed, field);
 			await tick();
 			focusField(field);
 		}
@@ -424,28 +461,57 @@
 	}
 	function clearClockFlag() {
 		if (!session) return;
-		const flags = { ...session.flags };
-		delete flags.clock_suspect;
 		const id = session.id;
 		return runProblemAction('flags', 'Times confirmed.', () =>
-			repo.editMany('Confirm times', [{ entity: 'session', id, changes: { flags } }]),
+			repo.updateIfLive('session', id, (current) => {
+				if (!current.flags.clock_suspect) return null;
+				const flags = { ...current.flags };
+				delete flags.clock_suspect;
+				return { flags };
+			}),
 		);
 	}
-	async function assignPlace(value: string) {
-		if (!session) return;
+	async function assignPlace(value: string, action: 'select' | 'confirm' | 'dismiss') {
+		if (!session || busy) return;
 		const id = session.id;
+		const active = request;
+		const selected = value || null;
+		if (action === 'select') {
+			placeId = selected;
+			dirty.place_id = true;
+		}
 		const changes = {
-			place_id: value || null,
-			place_state: value ? ('set' as const) : ('dismissed' as const),
+			place_id: selected,
+			place_state: selected ? ('set' as const) : ('dismissed' as const),
 			place_candidates: [],
 		};
-		if (placeProblem) {
-			await runProblemAction('place_id', value ? 'Place confirmed.' : 'Place left unnamed.', () =>
-				repo.editMany('Confirm place', [{ entity: 'session', id, changes }]),
-			);
-		} else {
-			await repo.update('session', id, changes);
-			flashSaved();
+		try {
+			if (action !== 'select' || placeProblem) {
+				await runProblemAction(
+					'place_id',
+					selected ? 'Place confirmed.' : 'Place left unnamed.',
+					() =>
+						repo.updateIfLive('session', id, (current) => {
+							const unconfirmed = ['unresolved', 'ambiguous', 'suggested'].includes(
+								current.place_state,
+							);
+							if (action === 'select') return changes;
+							if (!unconfirmed || (action === 'confirm' && current.place_id !== selected))
+								return null;
+							return changes;
+						}),
+				);
+			} else {
+				const undo = await repo.updateIfLive('session', id, changes);
+				if (undo) flashSaved();
+			}
+			if (action === 'select' && dirty.place_id && placeId === selected) {
+				const committed = await db.session.get(id);
+				if (request === active && committed?.deleted_at === null && placeId === selected)
+					reloadField('place_id', committed);
+			}
+		} catch {
+			saveError = 'Could not save this change. It is still here; try again.';
 		}
 	}
 	async function removeCoordinates() {
@@ -473,8 +539,9 @@
 			archived_at: null,
 		});
 		itemId = created.id;
+		dirty.work_item_id = true;
 		itemSearch = '';
-		if (request.mode === 'edit') await saveField('item');
+		if (request.mode === 'edit') await saveField('work_item_id');
 	}
 	async function addSession() {
 		if (busy || !timeCheck?.ok || !startValue || !endValue) return;
@@ -533,7 +600,8 @@
 				value={itemId ?? ''}
 				onchange={(event) => {
 					itemId = event.currentTarget.value || null;
-					void saveField('item');
+					dirty.work_item_id = true;
+					void saveField('work_item_id');
 				}}
 			>
 				<option value="">Untitled session</option>
@@ -547,8 +615,12 @@
 			{#snippet children(props)}<select
 					{...props}
 					data-editor-field="type_id"
-					bind:value={typeId}
-					onchange={() => void saveField('type')}
+					value={typeId}
+					onchange={(event) => {
+						typeId = event.currentTarget.value;
+						dirty.type_id = true;
+						void saveField('type_id');
+					}}
 					>{#each visibleTypes as type (type.id)}<option value={type.id}
 							>{type.name}{type.archived_at !== null ? ' (archived)' : ''}</option
 						>{/each}</select
@@ -566,9 +638,9 @@
 					type="datetime-local"
 					data-editor-field="start_at"
 					value={startValue}
-					onblur={() => void saveField('start')}
+					onblur={() => void saveField('start_at')}
 					oninput={(event) => {
-						startEdited = true;
+						dirty.start_at = true;
 						startValue = event.currentTarget.value;
 					}}
 				/>{/snippet}
@@ -589,9 +661,9 @@
 					type="datetime-local"
 					data-editor-field="end_at"
 					value={endValue}
-					onblur={() => void saveField('end')}
+					onblur={() => void saveField('end_at')}
 					oninput={(event) => {
-						endEdited = true;
+						dirty.end_at = true;
 						endValue = event.currentTarget.value;
 					}}
 				/>{/snippet}
@@ -609,7 +681,18 @@
 		/>
 		<Field label="Note" id={noteId}>
 			{#snippet children(props)}<div onfocusout={() => void saveField('note')}>
-					<TextArea {...props} bind:value={note} rows={3} placeholder="Add a note" />
+					<TextArea
+						{...props}
+						bind:value={
+							() => note,
+							(value) => {
+								note = value;
+								dirty.note = true;
+							}
+						}
+						rows={3}
+						placeholder="Add a note"
+					/>
 				</div>{/snippet}
 		</Field>
 		{#if request.mode === 'edit' && session}
@@ -633,13 +716,13 @@
 						</p>
 						<select
 							{...props}
-							value={session.place_id ?? ''}
+							value={placeId ?? ''}
 							aria-label="Choose place"
 							data-editor-field="place_id"
-							onchange={(event) => void assignPlace(event.currentTarget.value)}
+							onchange={(event) => void assignPlace(event.currentTarget.value, 'select')}
 						>
 							<option value="">None</option>
-							{#each places.current.filter((place) => place.deleted_at === null && (place.archived_at === null || place.id === session.place_id)) as place (place.id)}
+							{#each places.current.filter((place) => place.deleted_at === null && (place.archived_at === null || place.id === placeId)) as place (place.id)}
 								<option value={place.id}>{place.name}</option>
 							{/each}
 						</select>
@@ -681,7 +764,7 @@
 									variant="secondary"
 									size="sm"
 									disabled={busy}
-									onclick={() => void assignPlace(placeId)}
+									onclick={() => void assignPlace(placeId, 'confirm')}
 									>Confirm {assignedPlace?.name ?? 'a removed item'}</Button
 								>
 							{/if}
@@ -689,7 +772,7 @@
 								variant="secondary"
 								size="sm"
 								disabled={busy}
-								onclick={() => void assignPlace('')}>Leave unnamed</Button
+								onclick={() => void assignPlace('', 'dismiss')}>Leave unnamed</Button
 							>
 						</div>
 					</div>

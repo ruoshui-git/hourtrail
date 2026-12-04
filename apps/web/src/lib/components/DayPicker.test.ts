@@ -90,3 +90,16 @@ it('clamps the initial focus and re-clamps the tab stop when latest moves backwa
 	await fireEvent.click(day('Today'));
 	expect(onselect).toHaveBeenCalledExactlyOnceWith('2026-11-30');
 });
+
+it('keeps the focused date when the start of the week changes', async () => {
+	const { rerender, onselect } = showPicker('2026-12-02');
+	const focusedDate = 'Wednesday, December 2, 2026, has sessions';
+	expect(document.activeElement).toBe(day(focusedDate));
+	await rerender({ weekStartsOn: 7 });
+	expect(document.activeElement).toBe(day(focusedDate));
+	const focused = document.activeElement!;
+	expect(await fireEvent.keyDown(focused, { key: 'Enter' })).toBe(true);
+	// jsdom does not synthesize the button click from Enter.
+	await fireEvent.click(focused);
+	expect(onselect).toHaveBeenCalledExactlyOnceWith('2026-12-02');
+});

@@ -53,24 +53,39 @@ export function conflictWording(
 	if (!hasFieldLabel(field)) return 'Other details were changed on two devices.';
 	const current = session[field];
 	const isTime = field === 'start_at' || field === 'end_at';
-	const showDate =
+	const currentDay = isTime && typeof current === 'number' ? dayOf(current, zone) : null;
+	const otherDay = isTime && typeof other === 'number' ? dayOf(other, zone) : null;
+	const showDate = currentDay && otherDay && currentDay !== otherDay;
+	const showYear = showDate && currentDay.slice(0, 4) !== otherDay.slice(0, 4);
+
+	function formatTime(value: number, showOffset: boolean): string {
+		const time = showOffset
+			? new Intl.DateTimeFormat(undefined, {
+					hour: 'numeric',
+					minute: '2-digit',
+					timeZoneName: 'shortOffset',
+					timeZone: zone,
+				}).format(value)
+			: formatClock(value, zone);
+		if (!showDate) return time;
+		const date = new Intl.DateTimeFormat(undefined, {
+			month: 'short',
+			day: 'numeric',
+			year: showYear ? 'numeric' : undefined,
+			timeZone: zone,
+		}).format(value);
+		return `${date}, ${time}`;
+	}
+	const showOffset =
 		isTime &&
 		typeof current === 'number' &&
 		typeof other === 'number' &&
-		dayOf(current, zone) !== dayOf(other, zone);
+		current !== other &&
+		formatTime(current, false) === formatTime(other, false);
 
 	function format(value: unknown): string {
 		if (value == null || (typeof value === 'string' && value.trim() === '')) return 'empty';
-		if (isTime && typeof value === 'number') {
-			const time = formatClock(value, zone);
-			if (!showDate) return time;
-			const date = new Intl.DateTimeFormat(undefined, {
-				month: 'short',
-				day: 'numeric',
-				timeZone: zone,
-			}).format(value);
-			return `${date}, ${time}`;
-		}
+		if (isTime && typeof value === 'number') return formatTime(value, showOffset);
 		const records =
 			field === 'work_item_id'
 				? names.items

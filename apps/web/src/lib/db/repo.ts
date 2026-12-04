@@ -44,6 +44,12 @@ export interface Repo {
 		id: string,
 		changes: Partial<RecordOf<E>>,
 	): Promise<RecordOf<E> | null>;
+	/** Plan and patch a live record in one transaction. Return null for a skipped or no-op edit. */
+	updateIfLive<E extends Entity>(
+		entity: E,
+		id: string,
+		changes: Partial<RecordOf<E>> | ((record: RecordOf<E>) => Partial<RecordOf<E>> | null),
+	): Promise<UndoToken | null>;
 	remove(entity: Entity, id: string): Promise<UndoToken>;
 	restore(entity: Entity, id: string): Promise<void>;
 	running(): Promise<Session[]>;
@@ -167,6 +173,23 @@ export function createRepo(
 	): Promise<RecordOf<E> | null> {
 		const mutation = patchMutation(entity, before, changes, ctx);
 		return mutation ? ((await write(mutation, ctx, undo)) as RecordOf<E>) : null;
+	}
+	async function updateRecord<E extends Entity>(
+		entity: E,
+		before: RecordOf<E>,
+		changes: Partial<RecordOf<E>>,
+		now: number,
+		undo?: UndoToken,
+	): Promise<RecordOf<E> | null> {
+		// Check no-ops before creating a device id.
+		const existing = await db.local.get('device_id');
+		const mutation = patchMutation(entity, before, changes, {
+			now,
+			deviceId: typeof existing?.value === 'string' ? existing.value : '',
+		});
+		if (!mutation) return null;
+		const ctx = await context(now);
+		return (await write({ ...mutation, device_id: ctx.deviceId }, ctx, undo)) as RecordOf<E>;
 	}
 	async function running(): Promise<Session[]> {
 		// IndexedDB does not index null values (including end_at).
@@ -333,18 +356,16 @@ export function createRepo(
 		update: (entity, id, changes) =>
 			transaction([entity], async (now) => {
 				const before = await db.entity(entity).get(id);
-				if (!before) return null;
-				// Check no-ops before creating a device id.
-				const existing = await db.local.get('device_id');
-				const mutation = patchMutation(entity, before, changes, {
-					now,
-					deviceId: typeof existing?.value === 'string' ? existing.value : '',
-				});
-				if (!mutation) return null;
-				const ctx = await context(now);
-				return (await write({ ...mutation, device_id: ctx.deviceId }, ctx)) as RecordOf<
-					typeof entity
-				>;
+				return before ? updateRecord(entity, before, changes, now) : null;
+			}),
+		updateIfLive: (entity, id, changes) =>
+			transaction([entity], async (now) => {
+				const before = await db.entity(entity).get(id);
+				if (!before || before.deleted_at !== null) return null;
+				const planned = typeof changes === 'function' ? changes(before) : changes;
+				if (!planned) return null;
+				const undo = token('Update');
+				return (await updateRecord(entity, before, planned, now, undo)) ? undo : null;
 			}),
 		remove: (entity, id) =>
 			transaction([entity], async (now) => {

@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { dismissInstallHint, seed } from './helpers/acceptance';
-import { scenarioSnapshot, seedRecords, type ScenarioRow } from './helpers/scenarios';
+import {
+	patchScenarioRecord,
+	scenarioSnapshot,
+	seedRecords,
+	type ScenarioRow,
+} from './helpers/scenarios';
 
 const now = new Date('2026-11-12T20:20:00-05:00');
 const at = (time: string) => Date.parse(`${time}:00-05:00`);
@@ -121,6 +126,63 @@ async function undo(page: Page, message: string) {
 
 const recorded = async (page: Page, store: string, recordId: string) =>
 	(await scenarioSnapshot(page))[store]?.find((record) => record.id === recordId);
+
+test('a time save rejects a reversed interval even before the live query sees the new end', async ({
+	page,
+}) => {
+	const affected = session(id(20), inventory.id, '2026-11-12T09:00', '2026-11-12T11:00');
+	await setup(page, { session: [affected] });
+	await openHistory(page);
+	await trailRow(page, inventory.name).click();
+	const panel = editor(page);
+	const start = panel.getByLabel('Start', { exact: true });
+	const end = panel.getByLabel('End', { exact: true });
+	await expect(end).toHaveValue('2026-11-12T11:00');
+	await start.fill('2026-11-12T10:00');
+	const newEnd = at('2026-11-12T09:30');
+	// This raw IndexedDB write bypasses Dexie's live query notification to force the race.
+	await patchScenarioRecord(page, 'session', affected.id, { end_at: newEnd });
+	await expect(end).toHaveValue('2026-11-12T11:00');
+	const { outbox } = await scenarioSnapshot(page);
+	await start.blur();
+	await expect(panel.getByText('End must be after start.')).toBeVisible();
+	await expect(start).toHaveValue('2026-11-12T10:00');
+	await expect(end).toHaveValue('2026-11-12T09:30');
+	expect(await recorded(page, 'session', affected.id)).toMatchObject({
+		start_at: affected.start_at,
+		end_at: newEnd,
+	});
+	expect((await scenarioSnapshot(page)).outbox).toEqual(outbox);
+});
+
+test('undoing a conflict resolution updates an editor reopened on the same session', async ({
+	page,
+}) => {
+	const affected = session(id(20), inventory.id, '2026-11-12T09:00', '2026-11-12T11:00');
+	const disagreement = conflict(
+		id(30),
+		affected.id,
+		'end_at',
+		affected.end_at,
+		at('2026-11-12T09:30'),
+	);
+	await setup(page, { session: [affected], conflict: [disagreement] });
+	await openHistory(page);
+	await trailRow(page, inventory.name).click();
+	const panel = editor(page);
+	const end = panel.getByLabel('End', { exact: true });
+	await panel.getByRole('button', { name: 'Use other value' }).click();
+	await expect(end).toHaveValue('2026-11-12T09:30');
+	// Hold the toast open while the phone sheet closes and reopens.
+	await toast(page, 'Used the other value.').dispatchEvent('pointerenter');
+	await panel.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(end).toBeHidden();
+	await trailRow(page, inventory.name).press('Enter');
+	await expect(end).toHaveValue('2026-11-12T09:30');
+	await undo(page, 'Used the other value.');
+	await expect(end).toHaveValue('2026-11-12T11:00');
+	await expect(panel.getByText('9:00 AM–11:00 AM', { exact: true })).toBeVisible();
+});
 
 test('History trail shows attention on both days and leaves clean rows alone', async ({ page }) => {
 	const overnight = session(id(20), inventory.id, '2026-11-11T23:00', '2026-11-12T01:00');

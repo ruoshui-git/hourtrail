@@ -1,4 +1,56 @@
 import { expect, test } from '@playwright/test';
+import { dismissInstallHint, seed } from './helpers/acceptance';
+import { seedRecords } from './helpers/scenarios';
+
+test('History fits the short date at 390px and uses the long form at 768px', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.clock.setFixedTime(new Date('2026-11-12T20:00:00-05:00'));
+	await seed(page, 'empty');
+	await page.goto('/history?day=2026-09-30');
+	await dismissInstallHint(page);
+	const button = page.getByRole('button', {
+		name: 'Wednesday, September 30, choose a day',
+		exact: true,
+	});
+	const short = button.getByText('Wed, Sep 30', { exact: true });
+	const long = button.getByText('Wednesday, September 30', { exact: true });
+	await expect(short).toBeVisible();
+	await expect(long).toBeHidden();
+	expect(await short.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+	await page.setViewportSize({ width: 768, height: 844 });
+	await expect(long).toBeVisible();
+	await expect(short).toBeHidden();
+});
+
+test('History refreshes the fallback device zone and today on becoming visible', async ({
+	page,
+}) => {
+	await page.clock.setFixedTime(new Date('2026-11-12T06:50:00Z'));
+	await seed(page, 'empty');
+	await seedRecords(page, {
+		setting: [
+			{ id: 'reporting_tz', value: null, rev: 0, created_at: 0, updated_at: 0, deleted_at: null },
+		],
+	});
+	await page.goto('/history');
+	await dismissInstallHint(page);
+	const nov12 = page.getByRole('button', { name: 'Thursday, November 12, choose a day' });
+	const nov11 = page.getByRole('button', { name: 'Wednesday, November 11, choose a day' });
+	await expect(nov12).toBeVisible();
+	await page.evaluate(() => {
+		const original = Intl.DateTimeFormat.prototype.resolvedOptions;
+		Intl.DateTimeFormat.prototype.resolvedOptions = function () {
+			return { ...original.call(this), timeZone: 'America/Los_Angeles' };
+		};
+		document.dispatchEvent(new Event('visibilitychange'));
+	});
+	await expect(nov11).toBeVisible();
+	await expect(page.getByText(/Days are shown in/)).toHaveCount(0);
+
+	await page.clock.setFixedTime(new Date('2026-11-12T08:10:00Z'));
+	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+	await expect(nov12).toBeVisible();
+});
 
 test('History navigates days, shows gaps, opens sessions, and splits midnight sessions', async ({
 	page,

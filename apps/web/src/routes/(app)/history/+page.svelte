@@ -45,23 +45,21 @@
 	import SessionEditor from '$lib/features/session/SessionEditor.svelte';
 
 	let deviceZone = $state(Intl.DateTimeFormat().resolvedOptions().timeZone);
-	function refreshDeviceZone() {
-		deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	}
+	let now = $state(Date.now());
 	onMount(() => {
-		window.addEventListener('pageshow', refreshDeviceZone);
-		document.addEventListener('visibilitychange', refreshDeviceZone);
+		function refreshClock() {
+			if (document.visibilityState !== 'visible') return;
+			now = Date.now();
+			deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		}
+		const timer = setInterval(() => (now = Date.now()), 30_000);
+		window.addEventListener('pageshow', refreshClock);
+		document.addEventListener('visibilitychange', refreshClock);
 		return () => {
-			window.removeEventListener('pageshow', refreshDeviceZone);
-			document.removeEventListener('visibilitychange', refreshDeviceZone);
+			clearInterval(timer);
+			window.removeEventListener('pageshow', refreshClock);
+			document.removeEventListener('visibilitychange', refreshClock);
 		};
-	});
-	const initialNow = Date.now();
-	let now = $state(initialNow);
-	let timer: ReturnType<typeof setInterval>;
-	$effect(() => {
-		timer = setInterval(() => (now = Date.now()), 30_000);
-		return () => clearInterval(timer);
 	});
 	const data = live(
 		async () => {
@@ -94,7 +92,10 @@
 				items,
 				types,
 				places,
-				zone: readSetting('reporting_tz', setting?.value) ?? deviceZone,
+				reportingZone: readSetting(
+					'reporting_tz',
+					setting?.deleted_at === null ? setting.value : undefined,
+				),
 				weekStartsOn: readSetting('week_start', weekStartSetting?.value),
 				gap: readSetting('long_gap_min', gap?.value),
 				outbox,
@@ -108,7 +109,7 @@
 			items: [],
 			types: [],
 			places: [],
-			zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+			reportingZone: null,
 			weekStartsOn: readSetting('week_start', undefined),
 			gap: 60,
 			outbox: [],
@@ -117,6 +118,7 @@
 			durationFormat: 'hm' as const,
 		},
 	);
+	const zone = $derived(data.current.reportingZone ?? deviceZone);
 	const projects = live(() => db.project.toArray(), []);
 	const query = $derived(page.url.searchParams.get('q') ?? '');
 	const selectedId = $derived(page.url.searchParams.get('session'));
@@ -144,7 +146,7 @@
 		searchSessions(
 			{ ...data.current, projects: projects.current },
 			{ query, types: selectedTypes, project: projectId, place: placeId, from, to },
-			data.current.zone,
+			zone,
 			now,
 		),
 	);
@@ -182,14 +184,14 @@
 		clearingFilters = false;
 	}
 	async function setPreset(preset: string) {
-		const currentDay = dayOf(now, data.current.zone);
+		const currentDay = dayOf(now, zone);
 		const start =
 			preset === 'This month'
 				? `${currentDay.slice(0, 7)}-01`
 				: addDays(currentDay, preset === 'Last 7 days' ? -6 : -29);
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 		params.set('from', `${start}T00:00`);
-		params.set('to', toLocalDateTime(now, data.current.zone));
+		params.set('to', toLocalDateTime(now, zone));
 		await goto(resolve(`/history?${params.toString()}`), { keepFocus: true, noScroll: true });
 	}
 	async function selectSession(id: string) {
@@ -208,7 +210,7 @@
 		await goto(resolve(`/history?${params.toString()}`), { keepFocus: true, noScroll: true });
 	}
 	const urlDay = $derived(page.url.searchParams.get('day'));
-	const today = $derived(dayOf(now, data.current.zone));
+	const today = $derived(dayOf(now, zone));
 	const selectedDay: Day = $derived(
 		urlDay && urlDay >= EARLIEST_DAY && urlDay <= today && isValidDay(urlDay) ? urlDay : today,
 	);
@@ -216,7 +218,7 @@
 	let pickerOpen = $state(false);
 	let dayTitleButton = $state<HTMLButtonElement>();
 	const markedDays = $derived(
-		pickerOpen ? sessionDays(data.current.sessions, data.current.zone, now) : undefined,
+		pickerOpen ? sessionDays(data.current.sessions, zone, now) : undefined,
 	);
 	const problems = $derived(
 		filtered
@@ -231,7 +233,7 @@
 	const model = $derived.by(() =>
 		buildDay(
 			selectedDay,
-			data.current.zone,
+			zone,
 			sessions,
 			data.current.items.filter((i) => i.deleted_at === null),
 			data.current.types.filter((t) => t.deleted_at === null),
@@ -257,17 +259,19 @@
 			row.kind === 'session' && pendingIds.has(row.id) ? { ...row, pending: true } : row,
 		),
 	);
-	const dayTitle = $derived.by(() => {
-		const parsed = parseLocalDateTime(`${selectedDay}T12:00`, data.current.zone);
-		return parsed.ok
+	const titleInstant = $derived(parseLocalDateTime(`${selectedDay}T12:00`, zone));
+	function formatDayTitle(width: 'long' | 'short') {
+		return titleInstant.ok
 			? new Intl.DateTimeFormat(undefined, {
-					weekday: 'long',
+					weekday: width,
 					day: 'numeric',
-					month: 'long',
-					timeZone: data.current.zone,
-				}).format(parsed.instant)
+					month: width,
+					timeZone: zone,
+				}).format(titleInstant.instant)
 			: selectedDay;
-	});
+	}
+	const dayTitle = $derived(formatDayTitle('long'));
+	const shortDayTitle = $derived(formatDayTitle('short'));
 	const isToday = $derived(selectedDay === today);
 	const shortDuration = (minutes: number) => formatMinutes(minutes, data.current.durationFormat);
 	// A desktop Add draft belongs to the day it was opened on (M6R-04).
@@ -305,13 +309,13 @@
 		if (draft === request) editorHeading?.focus();
 	}
 	function addFromHeader(event: MouseEvent) {
-		void openAdd(addSessionPrefill(sessions, selectedDay, data.current.zone, Date.now()), event);
+		void openAdd(addSessionPrefill(sessions, selectedDay, zone, Date.now()), event);
 	}
 	function addGap(gap: { start: number; end: number }, event: MouseEvent) {
 		void openAdd({ start_at: gap.start, end_at: gap.end }, event);
 	}
 	function addAt(at: number) {
-		const prefill = slotAt(sessions, selectedDay, data.current.zone, at, Date.now());
+		const prefill = slotAt(sessions, selectedDay, zone, at, Date.now());
 		if (prefill) void openAdd(prefill);
 	}
 	async function closeEditor(request: EditorRequest) {
@@ -431,14 +435,14 @@
 										><button class="result-button" onclick={() => selectSession(session.id)}
 											>{new Intl.DateTimeFormat(undefined, {
 												dateStyle: 'medium',
-												timeZone: data.current.zone,
+												timeZone: zone,
 											}).format(session.start_at)}</button
 										></td
 									><td
 										>{new Intl.DateTimeFormat(undefined, {
 											hour: 'numeric',
 											minute: '2-digit',
-											timeZone: data.current.zone,
+											timeZone: zone,
 										}).format(session.start_at)}</td
 									><td><MatchText text={item?.name ?? 'Untitled session'} {query} /></td><td
 										>{type?.name ?? 'Work'}</td
@@ -483,7 +487,9 @@
 							bind:this={dayTitleButton}
 							onclick={openDayPicker}
 						>
-							<span>{dayTitle}</span><ChevronDown aria-hidden="true" />
+							<span class="long-date">{dayTitle}</span>
+							<span class="short-date">{shortDayTitle}</span>
+							<ChevronDown aria-hidden="true" />
 						</button>
 					</h1>
 					<IconButton
@@ -506,9 +512,9 @@
 					/>
 				{/if}
 			</Sheet>
-			{#if data.current.zone !== deviceZone}
+			{#if zone !== deviceZone}
 				<div class="zone-banner">
-					<Banner message={`Days are shown in ${data.current.zone}.`} /><Button
+					<Banner message={`Days are shown in ${zone}.`} /><Button
 						variant="quiet"
 						size="sm"
 						onclick={() => void useDeviceZone()}>Use {deviceZone}</Button
@@ -737,6 +743,20 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+
+	.day-title .long-date {
+		display: none;
+	}
+
+	@media (width >= 768px) {
+		.day-title .long-date {
+			display: block;
+		}
+
+		.day-title .short-date {
+			display: none;
+		}
 	}
 
 	.day-title :global(svg) {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { dismissInstallHint, seed } from './helpers/acceptance';
+import { seedRecords } from './helpers/scenarios';
 
 const fixedTime = new Date('2026-11-12T10:30:00-05:00');
 const todayTitle = 'Thursday, November 12';
@@ -16,6 +17,57 @@ async function openHistory(page: Page, suffix = '') {
 
 test.beforeEach(async ({ page }) => {
 	await page.clock.setFixedTime(fixedTime);
+});
+
+test('every calendar day has a 44 by 44 target on a 320px phone', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 700 });
+	await seed(page, 'empty');
+	await openHistory(page);
+	await title(page, todayTitle).click();
+	const days = picker(page).getByRole('gridcell').getByRole('button', { includeHidden: true });
+	await expect(days).toHaveCount(30);
+	const targets = await days.evaluateAll((buttons) =>
+		buttons.map((button) => {
+			const { width, height } = button.getBoundingClientRect();
+			return { width, height };
+		}),
+	);
+	for (const { width, height } of targets) {
+		expect(width).toBeGreaterThanOrEqual(44);
+		expect(height).toBeGreaterThanOrEqual(44);
+	}
+});
+
+test('Enter picks the focused date after the live week start changes', async ({ page }) => {
+	await page.clock.setFixedTime(new Date('2026-12-03T10:30:00-05:00'));
+	await seed(page, 'empty');
+	await openHistory(page, '?day=2026-12-01');
+	await title(page, 'Tuesday, December 1').click();
+	const sheet = picker(page);
+	const firstWeekday = sheet.getByRole('columnheader').first();
+	const december2 = sheet.getByRole('button', { name: 'Wednesday, December 2, 2026', exact: true });
+	await expect(firstWeekday).toHaveAccessibleName('Monday');
+	await page.keyboard.press('ArrowRight');
+	await expect(december2).toBeFocused();
+
+	await seedRecords(page, {
+		setting: [
+			{ id: 'week_start', value: 7, rev: 1, created_at: 0, updated_at: 0, deleted_at: null },
+		],
+	});
+	// The fixture uses raw IndexedDB. Notify Dexie's live query of the setting change.
+	await page.evaluate(() => {
+		window.dispatchEvent(
+			new CustomEvent('x-storagemutated-1', {
+				detail: { 'idb://hourtrail/setting/': { d: 1, from: 'week_start', to: 'week_start' } },
+			}),
+		);
+	});
+	await expect(firstWeekday).toHaveAccessibleName('Sunday');
+	await expect(december2).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(sheet).toBeHidden();
+	await expect(page).toHaveURL(/\?day=2026-12-02$/);
 });
 
 test('day arrows stay in place and stop at today and the earliest day', async ({ page }) => {

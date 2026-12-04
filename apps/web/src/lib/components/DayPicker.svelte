@@ -61,6 +61,7 @@
 		}),
 	);
 	let grid: HTMLDivElement;
+	let previousWeekStart: typeof weekStartsOn | undefined;
 
 	function focusDay() {
 		grid?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
@@ -69,7 +70,9 @@
 
 	$effect.pre(() => {
 		const clamped = clampDay(tabStop);
-		if (clamped === tabStop) return;
+		const weekChanged = previousWeekStart !== undefined && previousWeekStart !== weekStartsOn;
+		previousWeekStart = weekStartsOn;
+		if (clamped === tabStop && !weekChanged) return;
 		const restoreDayFocus = grid?.contains(document.activeElement);
 		tabStop = clamped;
 		if (restoreDayFocus) void tick().then(focusDay);
@@ -204,6 +207,17 @@
 
 	.month-grid {
 		width: min(100%, 7 * var(--ht-target));
+	}
+
+	@media (width < 360px) {
+		/* Reclaim the sheet gutter inside this scroll area so seven day targets fit. */
+		:global(.sheet > .body:has(.month-grid)) {
+			margin-inline: calc(var(--ht-space-1) - var(--ht-gutter));
+		}
+
+		.month-header {
+			padding-inline: calc(var(--ht-gutter) - var(--ht-space-1));
+		}
 	}
 
 	.week {

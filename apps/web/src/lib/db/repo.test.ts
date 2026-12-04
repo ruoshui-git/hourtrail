@@ -479,6 +479,37 @@ it('replaying the outbox reproduces every store for random repository sequences 
 	);
 }, 60000);
 
+describe('updateIfLive', () => {
+	it('skips deleted, missing and inapplicable sessions without writing', async () => {
+		const { db, repo } = fixture();
+		const { session } = await repo.start();
+		const changes = { place_state: 'dismissed' as const };
+		const outbox = await db.outbox.toArray();
+		expect(await repo.updateIfLive('session', session.id, () => null)).toBeNull();
+		expect(await repo.updateIfLive('session', newId(), changes)).toBeNull();
+		expect(await db.session.get(session.id)).toEqual(session);
+		expect(await db.outbox.toArray()).toEqual(outbox);
+
+		await db.session.update(session.id, { deleted_at: 2000 });
+		expect(await repo.updateIfLive('session', session.id, changes)).toBeNull();
+		expect(await db.session.get(session.id)).toEqual({ ...session, deleted_at: 2000 });
+		expect(await db.outbox.toArray()).toEqual(outbox);
+	});
+
+	it('patches the live record with one outbox entry and one inverse edit', async () => {
+		const { db, repo, at } = fixture();
+		const { session } = await repo.start();
+		at(2000);
+		const undo = await repo.updateIfLive('session', session.id, { note: '第1寺院' });
+		expect(undo?.mutations).toHaveLength(1);
+		expect(await db.outbox.count()).toBe(2);
+		expect(await db.session.get(session.id)).toMatchObject({ note: '第1寺院' });
+		await repo.undo(undo!);
+		expect(await db.session.get(session.id)).toMatchObject({ note: session.note });
+		expect(await db.outbox.count()).toBe(3);
+	});
+});
+
 describe('editMany', () => {
 	it('patches several records in one transaction with one undo token', async () => {
 		const { db, repo } = fixture();

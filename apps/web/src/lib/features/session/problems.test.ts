@@ -114,6 +114,24 @@ describe('problem labels', () => {
 });
 
 describe('conflict wording', () => {
+	it('distinguishes the two occurrences of the same time when clocks go back', () => {
+		const first = Date.parse('2026-11-01T01:30:00-04:00');
+		const second = at('2026-11-01T01:30');
+		expect(
+			conflictWording(conflict('end_at', second), { ...session, end_at: first }, names, zone),
+		).toBe(
+			'End time was set on two devices: 1:30 AM GMT-4 here, 1:30 AM GMT-5 on the other device.',
+		);
+	});
+
+	it('includes both years for times on opposite sides of New Year', () => {
+		const end_at = at('2026-12-31T23:30');
+		const nextYear = at('2027-01-01T00:15');
+		expect(conflictWording(conflict('end_at', nextYear), { ...session, end_at }, names, zone)).toBe(
+			'End time was set on two devices: Dec 31, 2026, 11:30 PM here, Jan 1, 2027, 12:15 AM on the other device.',
+		);
+	});
+
 	it('shows the live time on the device clock and dates both values across midnight', () => {
 		expect(conflictWording(conflict('end_at', at('2026-12-03T00:15')), session, names, zone)).toBe(
 			'End time was set on two devices: Dec 2, 11:30 PM here, Dec 3, 12:15 AM on the other device.',
