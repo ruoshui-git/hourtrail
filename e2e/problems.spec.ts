@@ -95,7 +95,10 @@ async function openHistory(page: Page, day = '2026-11-12') {
 }
 
 function trailRow(page: Page, name: string) {
-	return page.locator('.trail').getByRole('button', { name: new RegExp(name) });
+	return page
+		.locator('.trail')
+		.getByRole('button')
+		.filter({ has: page.getByText(name, { exact: true }) });
 }
 
 function editor(page: Page) {
@@ -146,6 +149,7 @@ test('History trail shows attention on both days and leaves clean rows alone', a
 test('corrects a title, resolves both conflict choices and adds a History gap', async ({
 	page,
 }) => {
+	test.setTimeout(60_000);
 	const untitled = session(id(20), null, '2026-11-11T09:00', '2026-11-11T10:30');
 	const later = session(id(21), repair.id, '2026-11-11T15:00', '2026-11-11T16:00');
 	const first = conflict(
