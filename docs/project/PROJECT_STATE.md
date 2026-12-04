@@ -4,7 +4,7 @@ Updated 2026-12-03. Root keeps this current after every milestone, merge or hand
 
 ## Current milestone
 
-**Milestone 7: choosing a day and problems in place** (owner feedback, 2026-12-03). Plan approved (month grid; inline problems only). Contracts v1.3 (C-7..C-11) written; contract review M7C next, then a Codex orchestrator builds DAY and PROB slices.
+**Milestone 7: choosing a day and problems in place** (owner feedback, 2026-12-03). Plan approved (month grid; inline problems only). Contracts v1.4 (C-7..C-11) reviewed (M7C, D-012) and on `main` at `a371e4f`; the orchestrator (task 7.2) is building DAY and PROB on `integration/m7`.
 
 Requirements:
 
@@ -33,5 +33,5 @@ Root-verified 2026-12-03: `pnpm check` green, unit tests core 447, web 342, work
 
 ## Next
 
-1. Milestone 7: contract review M7C, then delegate the build.
+1. Milestone 7: verify `integration/m7` when 7.2 reports, then review M7R, fix, merge, deploy.
 2. Fold in owner feedback on Milestones 6 and 7.
