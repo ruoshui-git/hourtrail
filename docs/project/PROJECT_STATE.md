@@ -4,7 +4,7 @@ Updated 2026-12-03. Root keeps this current after every milestone, merge or hand
 
 ## Current milestone
 
-**Milestone 7: choosing a day and problems in place** (owner feedback, 2026-12-03). Plan approved (month grid; inline problems only). Contracts v1.4 (C-7..C-11) reviewed (M7C, D-012) and on `main` at `a371e4f`; the orchestrator (task 7.2) is building DAY and PROB on `integration/m7`.
+**Milestone 7: choosing a day and problems in place** (owner feedback, 2026-12-03). Built (7.2), reviewed (M7C on the contracts, M7R on the code), fixed (7.4) and gated by root; merged to `main`. Contracts v1.5 (D-012, D-013).
 
 Requirements:
 
@@ -21,9 +21,9 @@ Exit gate: `pnpm check`, build, full E2E (Chromium and WebKit iPhone) green on t
 
 **Milestone 6: pinning and past sessions.** Merged to `main` at `f1e1941`, production deployed 2026-12-03 (Worker version 124fb4c2). Requirements PIN-1..4 and HIST-1..4; contracts C-1..C-6 (v1.2, D-008, D-009).
 
-## Baseline on `main` (Milestone 6, gate on `0d1ab22`)
+## Baseline on `main` (Milestone 7, gate on `b720a1d`)
 
-Root-verified 2026-12-03: `pnpm check` green, unit tests core 447, web 342, worker 149 (938); `scripts/heavy pnpm build` green; full E2E 197 passed, 25 skipped, 0 failed (Chromium and WebKit iPhone); `location.spec.ts` WebKit 30/30 on repeat (one earlier timeout under load); screenshots 88 passed. Previous baseline 913 unit, 178 E2E.
+Root-verified 2026-12-03: `pnpm check` green, unit tests core 443, web 393, worker 149 (985; core dropped 4 with the retired review checks, see 7.2); `scripts/heavy pnpm build` green; full E2E 224 passed, 25 skipped, 3 timeouts under host load (restore 3,000 sessions, scenario L, items) that passed 36/36 on rerun; screenshots 100 passed. Previous baseline 938 unit, 197 E2E.
 
 ## Open
 
@@ -33,5 +33,5 @@ Root-verified 2026-12-03: `pnpm check` green, unit tests core 447, web 342, work
 
 ## Next
 
-1. Milestone 7: verify `integration/m7` when 7.2 reports, then review M7R, fix, merge, deploy.
+1. Milestone 7: staging check and production deploy (D-003).
 2. Fold in owner feedback on Milestones 6 and 7.

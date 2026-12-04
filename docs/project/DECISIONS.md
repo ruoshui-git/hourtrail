@@ -73,3 +73,8 @@ Each entry records the decision, the reason, the rejected alternatives and who a
 - **Declined (M7C-05):** an Undo inside the phone editor sheet. Toasts with Undo from the editor (Split, Merge, Delete) already work this way; keyboard reach of toasts from inside a sheet is a separate, app-wide question.
 - **Declined in part (M7C-11):** caching overlap work. `findOverlaps` is O(n log n + k) and a personal data set is small; C-10 only requires computing once per data change or clock tick.
 - **Approved by:** root.
+
+## D-013: Contract amendments after review M7R (2026-12-03)
+
+- CONTRACTS v1.5 records the fixes for M7R-01..07: the editor reloads untouched fields from the live record and validates time saves inside the write transaction; place, clock and field saves use `repo.updateIfLive` so a concurrent deletion is never revived; the picker keeps focus by date across a week-start change and keeps 44 px cells at 320 px; conflict times add the UTC offset or year when needed; History's zone and clock refresh on resume; phones show the short day title ("Thu, Nov 12").
+- **Approved by:** root.
