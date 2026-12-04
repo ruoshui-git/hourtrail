@@ -66,3 +66,10 @@ Each entry records the decision, the reason, the rejected alternatives and who a
 - Existing `review_mark` and `day_review` records stay in the schema, sync and backups, unused by the UI; no migration.
 - **Why:** the owner marked everything reviewed without reading it; the timeline in History already shows the day. This amends PRD §8, which the owner approved.
 - **Approved by:** owner (inline problems only).
+
+## D-012: Contract amendments after review M7C (2026-12-03)
+
+- CONTRACTS v1.4 resolves M7C-01..04 and 06..14: conflicts resolve through one transactional `repo.resolveConflict` (including deletions), show the live current value and refresh the editor field; the editor runs its checks on open and every stored problem has a fix (Resolve on Home, Confirm place / Leave unnamed, Times are right); clear slice ownership; readable conflict values; future or invalid `?day=` shows today; explicit picker focus, keys, bounds (`1970-01-01`) and UTC-safe labels; calendar marks match trail rows; tests carried over by name.
+- **Declined (M7C-05):** an Undo inside the phone editor sheet. Toasts with Undo from the editor (Split, Merge, Delete) already work this way; keyboard reach of toasts from inside a sheet is a separate, app-wide question.
+- **Declined in part (M7C-11):** caching overlap work. `findOverlaps` is O(n log n + k) and a personal data set is small; C-10 only requires computing once per data change or clock tick.
+- **Approved by:** root.

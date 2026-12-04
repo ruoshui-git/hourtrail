@@ -36,3 +36,24 @@ Every finding is recorded with its severity, its disposition and the change that
 | M6R-05 | Low    | Docs miss the empty-day ribbon exception and EmptyState change                                        | Accepted    | UI_UX_DECISIONS, DESIGN_SYSTEM, D-007 note             |
 | M6R-06 | Nit    | Draft reuses focus and nav tokens                                                                     | Declined    | D-009                                                  |
 | M6R-07 | Low    | Items header "Projects" wraps letter by letter on phones (pre-existing, found by root in screenshots) | Accepted    | Header actions wrap below the title                    |
+
+## Review M7C: Milestone 7 contracts v1.3 (`855ec8c`)
+
+Reviewer: codex_ws4 / gpt-6.2-sol high (task cba7755b). Resolved in CONTRACTS v1.4 (D-012).
+
+| ID     | Sev    | Finding (short)                                              | Disposition      | Resolution                                     |
+| ------ | ------ | ------------------------------------------------------------ | ---------------- | ---------------------------------------------- |
+| M7C-01 | High   | Use other value fails for `deleted_at` conflicts             | Accepted         | `repo.resolveConflict`, Keep / Delete session  |
+| M7C-02 | High   | Editor shows stale kept value; resolution can be overwritten | Accepted         | Live current value; field reload after actions |
+| M7C-03 | High   | Stored problems lack working fixes; warnings not run on open | Accepted         | Checks on open; per-problem actions            |
+| M7C-04 | High   | Slices share History route and `buildDay`                    | Accepted         | Ownership list; optional `buildDay` argument   |
+| M7C-05 | Medium | Toast Undo unreachable inside the phone sheet                | Declined         | D-012 (existing editor pattern)                |
+| M7C-06 | Medium | Conflict values unreadable or ambiguous                      | Accepted         | Field labels, dates, names, fallbacks          |
+| M7C-07 | Medium | Future `?day=` breaks picker bounds                          | Accepted         | Future/invalid day shows today; re-clamp       |
+| M7C-08 | Medium | Sheet focus and navigation conflict                          | Accepted         | Mount focus; return to title after render      |
+| M7C-09 | Medium | Grid keyboard transitions undefined                          | Accepted         | Keys, month buttons, column headers specified  |
+| M7C-10 | Medium | Calendar marks can disagree with trail rows                  | Accepted         | Marks from the same `splitByDay` slices        |
+| M7C-11 | Medium | Overlap work recomputed globally                             | Declined in part | Once per data change or tick (D-012)           |
+| M7C-12 | Medium | Test cleanup must keep surviving assertions                  | Accepted         | Named carry-overs in C-11                      |
+| M7C-13 | Low    | Month labels can shift by zone; unbounded past               | Accepted         | UTC surrogate; `EARLIEST_DAY`                  |
+| M7C-14 | Low    | Layout, gallery and export details                           | Accepted         | `minmax(0, 1fr)`, wrapping line, gallery       |
