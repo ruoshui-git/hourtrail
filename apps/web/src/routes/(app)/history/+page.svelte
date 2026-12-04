@@ -12,8 +12,7 @@
 		dayOf,
 		isValidDay,
 		readSetting,
-		review,
-		openIssueCount,
+		sessionProblems,
 		toLocalDateTime,
 		parseLocalDateTime,
 		type Day,
@@ -41,7 +40,6 @@
 	import { addSessionPrefill, buildDay, slotAt } from '$lib/features/history/domain';
 	import { sessionDays } from '$lib/features/history/days';
 	import { searchSessions } from '$lib/features/search/search';
-	import { formatClock } from '$lib/components/trail';
 	import MatchText from '$lib/features/search/MatchText.svelte';
 	import SearchRows from '$lib/features/search/SearchRows.svelte';
 	import SessionEditor from '$lib/features/session/SessionEditor.svelte';
@@ -76,9 +74,7 @@
 				weekStartSetting,
 				outbox,
 				conflicts,
-				marks,
 				longSession,
-				notePrompt,
 				durationSetting,
 			] = await Promise.all([
 				db.session.toArray(),
@@ -89,9 +85,7 @@
 				db.setting.get('week_start'),
 				db.outbox.toArray(),
 				db.conflict.toArray(),
-				db.review_mark.toArray(),
 				db.setting.get('long_session_min'),
-				db.setting.get('note_prompt'),
 				db.setting.get('duration_format'),
 			]);
 			const gap = await db.setting.get('long_gap_min');
@@ -105,9 +99,7 @@
 				gap: readSetting('long_gap_min', gap?.value),
 				outbox,
 				conflicts,
-				marks,
 				longSession: readSetting('long_session_min', longSession?.value) ?? 600,
-				notePrompt: readSetting('note_prompt', notePrompt?.value) ?? 'work',
 				durationFormat: readSetting('duration_format', durationSetting?.value) ?? 'hm',
 			};
 		},
@@ -121,9 +113,7 @@
 			gap: 60,
 			outbox: [],
 			conflicts: [],
-			marks: [],
 			longSession: 600,
-			notePrompt: 'work' as const,
 			durationFormat: 'hm' as const,
 		},
 	);
@@ -228,6 +218,16 @@
 	const markedDays = $derived(
 		pickerOpen ? sessionDays(data.current.sessions, data.current.zone, now) : undefined,
 	);
+	const problems = $derived(
+		filtered
+			? undefined
+			: sessionProblems({
+					sessions: data.current.sessions,
+					conflicts: data.current.conflicts,
+					long_session_min: data.current.longSession,
+					now,
+				}),
+	);
 	const model = $derived.by(() =>
 		buildDay(
 			selectedDay,
@@ -241,6 +241,7 @@
 				duration_format: data.current.durationFormat,
 			},
 			now,
+			problems,
 		),
 	);
 	const hasSessions = $derived(model.segments.length > 0);
@@ -268,26 +269,6 @@
 			: selectedDay;
 	});
 	const isToday = $derived(selectedDay === today);
-	const dayOpenIssues = $derived(
-		openIssueCount(
-			review(selectedDay, {
-				sessions: data.current.sessions,
-				items: data.current.items,
-				types: data.current.types,
-				places: data.current.places,
-				conflicts: data.current.conflicts,
-				marks: data.current.marks,
-				settings: {
-					long_gap_min: typeof data.current.gap === 'number' ? data.current.gap : 60,
-					long_session_min: data.current.longSession,
-					note_prompt: data.current.notePrompt,
-				},
-				tz: data.current.zone,
-				now,
-				formatTime: (instant) => formatClock(instant, data.current.zone),
-			}),
-		),
-	);
 	const shortDuration = (minutes: number) => formatMinutes(minutes, data.current.durationFormat);
 	// A desktop Add draft belongs to the day it was opened on (M6R-04).
 	$effect(() => {
@@ -525,16 +506,6 @@
 					/>
 				{/if}
 			</Sheet>
-			{#if dayOpenIssues > 0}
-				<div>
-					<Button
-						variant="secondary"
-						size="sm"
-						onclick={() => goto(resolve(`/history/review?day=${selectedDay}`))}
-						>Review {dayOpenIssues}</Button
-					>
-				</div>
-			{/if}
 			{#if data.current.zone !== deviceZone}
 				<div class="zone-banner">
 					<Banner message={`Days are shown in ${data.current.zone}.`} /><Button
