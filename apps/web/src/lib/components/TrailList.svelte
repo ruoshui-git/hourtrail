@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { TriangleAlert } from '@lucide/svelte';
 	import GapRow from './GapRow.svelte';
 	import type { TrailRow } from './trail';
 
@@ -43,6 +44,12 @@
 						<span class="meta"
 							>{row.placeName ? `${row.typeName} at ${row.placeName}` : row.typeName}</span
 						>
+						{#if row.attention}
+							<span class="attention caption">
+								<span class="attention-icon" aria-hidden="true"><TriangleAlert /></span>
+								<span>{row.attention}</span>
+							</span>
+						{/if}
 						{#if row.note}<span class="note">{row.note.split('\n')[0]}</span>{/if}
 						{#if row.continuesFromPreviousDay}
 							<span class="caption muted">Continued from yesterday</span>
@@ -158,6 +165,26 @@
 		font: var(--ht-type-label);
 		color: var(--ht-ink-2);
 		overflow-wrap: anywhere;
+	}
+
+	.attention {
+		display: flex;
+		align-items: start;
+		gap: var(--ht-space-1);
+		color: var(--ht-caution);
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.attention-icon {
+		display: inline-flex;
+		flex: none;
+	}
+
+	.attention-icon :global(svg) {
+		width: var(--ht-icon-sm);
+		height: var(--ht-icon-sm);
+		stroke-width: var(--ht-icon-stroke);
 	}
 
 	.note {

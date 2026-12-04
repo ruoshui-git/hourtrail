@@ -1,11 +1,57 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import type { Conflict } from '../packages/core/src/index';
+import { readRecords } from './helpers/acceptance';
 import { SHOT_ROUTES } from './shots.routes';
 
 const directory =
 	process.env.HT_SHOTS_DIR ??
 	(process.env.HT_RUN_DIR ? `${process.env.HT_RUN_DIR}/shots` : 'shots');
+
+const conflictedItemName = '库存管理系统开发';
+
+async function seedSessionConflict(page: Page) {
+	const records = await readRecords(page);
+	const item = records.work_item.find((row) => row.name === conflictedItemName);
+	const session = records.session.find((row) => row.work_item_id === item?.id);
+	if (!session || session.end_at === null)
+		throw new Error('Expected a completed inventory session');
+	const conflict: Conflict = {
+		id: '00000000-0000-7000-8000-000000000001',
+		rev: 1,
+		created_at: session.end_at,
+		updated_at: session.end_at,
+		updated_by: 'screenshot-device',
+		deleted_at: null,
+		entity: 'session',
+		record_id: session.id,
+		field: 'end_at',
+		kept_value: session.end_at,
+		other_value: session.end_at - 15 * 60_000,
+		kept_device: 'This device',
+		other_device: 'Other device',
+		at: session.end_at,
+		resolved_at: null,
+	};
+	await page.evaluate(async (record) => {
+		const request = indexedDB.open('hourtrail');
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const transaction = db.transaction('conflict', 'readwrite');
+				transaction.oncomplete = () => resolve();
+				transaction.onabort = () => reject(transaction.error);
+				transaction.objectStore('conflict').add(record);
+			});
+		} finally {
+			db.close();
+		}
+	}, conflict);
+}
 
 for (const route of SHOT_ROUTES) {
 	test(route.name, async ({ page }, testInfo) => {
@@ -15,6 +61,7 @@ for (const route of SHOT_ROUTES) {
 			await page.goto(`/dev/seed?scenario=${route.seed}`);
 			await expect(page.locator('[data-seed-status]')).toHaveText(`Seeded ${route.seed}`);
 		}
+		if (route.fixture === 'session-conflict') await seedSessionConflict(page);
 		await page.goto(route.path);
 		await expect(page.locator('main h1')).toBeVisible();
 		// Live queries fill the page asynchronously after the heading renders: wait
@@ -92,12 +139,43 @@ for (const route of SHOT_ROUTES) {
 			await editor.getByText('New session', { exact: true }).scrollIntoViewIfNeeded();
 			await expect(reference).toBeInViewport();
 		}
+		if (route.name === 'home-idle') {
+			await expect(page.getByRole('link', { name: /Yesterday:.*things to check/ })).toHaveCount(0);
+		}
+		if (route.open === 'day-picker') {
+			await page.getByRole('button', { name: /choose a day$/i }).click();
+			const picker = page.getByRole('dialog', { name: 'Choose a day' });
+			const month = picker.getByRole('grid', { name: 'November 2026' });
+			await expect(month).toBeVisible();
+			await expect(
+				month.getByRole('button', { name: 'Wednesday, November 11, 2026, has sessions' }),
+			).toBeFocused();
+		}
+		if (route.fixture === 'session-conflict') {
+			const row = page.getByRole('button', {
+				name: new RegExp(`${conflictedItemName}.*Changed on two devices`),
+			});
+			await expect(row).toBeVisible();
+			if (route.open === 'history-conflict') {
+				await row.click();
+				const editor = testInfo.project.use.isMobile
+					? page.getByRole('dialog', { name: 'Edit session' })
+					: page.getByRole('complementary', { name: 'Session editor' });
+				const conflict = editor.getByRole('group', { name: 'Resolve sync conflict' });
+				await conflict.scrollIntoViewIfNeeded();
+				await expect(conflict).toBeInViewport({ ratio: 1 });
+				await expect(conflict.getByText(/^End time was set on two devices:/)).toBeVisible();
+				await expect(conflict.getByRole('button', { name: 'Keep current value' })).toBeVisible();
+				await expect(conflict.getByRole('button', { name: 'Use other value' })).toBeVisible();
+			}
+		}
 		await expect(page.locator('main')).not.toBeEmpty();
 		await expect(page.locator('body')).toHaveJSProperty(
 			'scrollWidth',
 			await page.evaluate(() => window.innerWidth),
 		);
-		const overlay = route.path.includes('?open=') || route.open === 'item-menu';
+		const overlay =
+			route.path.includes('?open=') || route.open === 'item-menu' || route.open === 'day-picker';
 		if (overlay) {
 			// Overlays are captured in the viewport, with the open overlay in view.
 			const open = page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').first();
@@ -124,7 +202,7 @@ for (const route of SHOT_ROUTES) {
 		}
 		await page.screenshot({
 			path: join(directory, `${route.name}-${testInfo.project.name}.png`),
-			fullPage: !overlay && route.open !== 'history-add',
+			fullPage: !overlay && route.open !== 'history-add' && route.open !== 'history-conflict',
 			animations: 'disabled',
 		});
 	});

@@ -11,6 +11,7 @@ export type TrailRow =
 			typeColor: BlazeKey;
 			placeName?: string;
 			note?: string;
+			attention?: string;
 			durationLabel: string;
 			pending?: boolean;
 			continuesFromPreviousDay?: boolean;

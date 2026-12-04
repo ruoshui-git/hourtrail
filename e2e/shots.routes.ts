@@ -6,7 +6,8 @@ export type ShotRoute = {
 	name: string;
 	path: string;
 	seed?: 'empty' | 'idle' | 'running' | 'untitled';
-	open?: 'item' | 'item-menu' | 'history-add';
+	fixture?: 'session-conflict';
+	open?: 'item' | 'item-menu' | 'history-add' | 'day-picker' | 'history-conflict';
 };
 
 export const SHOT_ROUTES: ShotRoute[] = [
@@ -19,6 +20,20 @@ export const SHOT_ROUTES: ShotRoute[] = [
 	{ name: 'items-row-menu', path: '/items', seed: 'idle', open: 'item-menu' },
 	{ name: 'history', path: '/history', seed: 'idle' },
 	{ name: 'history-yesterday', path: '/history?day=2026-11-11', seed: 'idle' },
+	{
+		name: 'history-day-picker',
+		path: '/history?day=2026-11-11',
+		seed: 'idle',
+		open: 'day-picker',
+	},
+	{ name: 'history-problem', path: '/history', seed: 'idle', fixture: 'session-conflict' },
+	{
+		name: 'history-conflict',
+		path: '/history',
+		seed: 'idle',
+		fixture: 'session-conflict',
+		open: 'history-conflict',
+	},
 	{ name: 'history-add', path: '/history', seed: 'idle', open: 'history-add' },
 	{ name: 'reports', path: '/reports' },
 	{ name: 'settings', path: '/settings' },
