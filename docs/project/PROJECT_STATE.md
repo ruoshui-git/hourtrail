@@ -4,7 +4,7 @@ Updated 2026-12-03. Root keeps this current after every milestone, merge or hand
 
 ## Current milestone
 
-**Milestone 7: choosing a day and problems in place** (owner feedback, 2026-12-03). Built (7.2), reviewed (M7C on the contracts, M7R on the code), fixed (7.4) and gated by root; merged to `main`. Contracts v1.5 (D-012, D-013).
+**Milestone 7: choosing a day and problems in place** (owner feedback, 2026-12-03). Built (7.2), reviewed (M7C on the contracts, M7R on the code), fixed (7.4) and gated by root; merged to `main` at `2d4fc4d`. CI green and staging verified; production deployed 2026-12-03 from `2d4fc4d` (Worker version a0cba32e, no migrations; `/api/health` 200, unauthenticated `/api/sync/pull` 401 no-store, new UI strings in the production bundles). Contracts v1.5 (D-012, D-013).
 
 Requirements:
 
@@ -27,11 +27,10 @@ Root-verified 2026-12-03: `pnpm check` green, unit tests core 443, web 393, work
 
 ## Open
 
-- **Waiting on the owner:** a real-device check of pinning (the iPhone switch fix) and of adding a past session from History.
+- **Waiting on the owner:** real-device checks of pinning (the iPhone switch fix), adding a past session from History, the History calendar, and problems in place.
 - **Unverified:** physical iPhone; VoiceOver on very narrow ribbon segments (M6R not checked).
 - **Known limitations:** Codex accounts can lose their login mid-run (6.2); check `orchestrator_capabilities` before a batch.
 
 ## Next
 
-1. Milestone 7: staging check and production deploy (D-003).
-2. Fold in owner feedback on Milestones 6 and 7.
+1. Fold in owner feedback on Milestones 6 and 7 (real-device checks pending).
